@@ -1,0 +1,123 @@
+// tracker.mjs outcome, the run_outcome log, and the tracker_row_unclassified warning
+// (ARCH-TRACKER-17, ARCH-TRACKER-21). Every fixture is its own git root (ARCH-TRACKER-20).
+import { afterEach, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { gitRootedTmp } from "./lib/fixture-root.mjs";
+import { currentState, ledgerPath, transition } from "./tracker.mjs";
+
+const TRACKER = path.join(import.meta.dirname, "tracker.mjs");
+const fixtures = [];
+afterEach(() => { for (const f of fixtures.splice(0)) fs.rmSync(f, { recursive: true, force: true }); });
+
+const doc = (root, slug, front, body = "body\n") => {
+  fs.mkdirSync(path.join(root, "docs", "plans"), { recursive: true });
+  fs.writeFileSync(path.join(root, "docs", "plans", `${slug}.md`), `---\n${front}\n---\n${body}`);
+};
+const plan = (slug) => `docs/plans/${slug}.md`;
+const ctxOf = (root) => ({ id: ".", root, stateDir: path.join(root, ".craftsman") });
+
+// A delivered family: an epic, a feature child with two planned units, plus follow-ups.
+function family() {
+  const root = gitRootedTmp("craftsman-outcome-");
+  fixtures.push(root);
+  doc(root, "fam", "level: epic\nchildren: [kid]");
+  doc(root, "kid", "level: feature\nparent: fam\nunits:\n  - id: k1\n  - id: k2");
+  const rows = [
+    ["kid", "k1", "COMPLETE"], ["kid", "k2", "COMPLETE"],
+    ["kid", "followup-a", "PENDING"], ["kid", "followup-b", "COMPLETE"],
+  ];
+  const file = ledgerPath(ctxOf(root));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, rows.map(([slug, unit, status]) => JSON.stringify({
+    key: `.::${plan(slug)}::${unit}`, project: ".", plan: plan(slug), unit, status, evidence: "seed", updated_at: "2026-01-01T00:00:00.000Z",
+  })).join("\n") + "\n");
+  return root;
+}
+const cli = (root, body) => {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  return spawnSync(process.execPath, [TRACKER], { cwd: root, env, input: JSON.stringify(body), encoding: "utf8" });
+};
+const logged = (root, ev) => {
+  const file = path.join(root, ".craftsman", "events.jsonl");
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.ev === ev);
+};
+
+test("outcome CLI: a delivered family with open follow-ups prints delivered, follow-ups counted", () => {
+  const root = family();
+  const done = cli(root, { action: "outcome", project: ".", slug: "fam" });
+  assert.equal(done.status, 0, done.stderr);
+  const out = JSON.parse(done.stdout.split("\n")[0]);
+  assert.equal(out.outcome, "delivered");
+  assert.equal(out.planned_done, 2);
+  assert.equal(out.planned_total, 2);
+  assert.equal(out.followups_open, 1);
+  assert.equal(out.followups_total, 2);
+  assert.match(out.line, /^OUTCOME: delivered/);
+});
+
+test("outcome CLI accepts a docs/plans path and logs run_outcome", () => {
+  const root = family();
+  const done = cli(root, { action: "outcome", project: ".", slug: plan("fam") });
+  assert.equal(done.status, 0, done.stderr);
+  const [event] = logged(root, "run_outcome");
+  assert.deepEqual(
+    { slug: event.slug, outcome: event.outcome, planned_done: event.planned_done, planned_total: event.planned_total, followups_open: event.followups_open, unclassified: event.unclassified },
+    { slug: "fam", outcome: "delivered", planned_done: 2, planned_total: 2, followups_open: 1, unclassified: 0 },
+  );
+});
+
+test("outcome CLI: an unknown slug errors", () => {
+  const root = family();
+  const done = cli(root, { action: "outcome", project: ".", slug: "nope" });
+  assert.notEqual(done.status, 0);
+  assert.match(done.stderr, /outcome: unknown slug nope/);
+  assert.equal(logged(root, "run_outcome").length, 0);
+});
+
+test("the action error text names outcome", () => {
+  const root = family();
+  assert.match(cli(root, { action: "bogus", project: "." }).stderr, /outcome/);
+});
+
+test("a first-time unclassified row logs tracker_row_unclassified and the transition succeeds (ARCH-TRACKER-21)", () => {
+  const root = family();
+  const context = ctxOf(root);
+  const event = transition({ plan: plan("kid"), unit: "stray", status: "PENDING" }, context);
+  assert.equal(event.status, "PENDING");
+  assert.equal(currentState(context).some((r) => r.unit === "stray"), true);
+  assert.deepEqual(logged(root, "tracker_row_unclassified").map((e) => [e.plan, e.unit]), [[plan("kid"), "stray"]]);
+  // Not the row's first event: no second warning.
+  transition({ plan: plan("kid"), unit: "stray", status: "IN_PROGRESS" }, context);
+  assert.equal(logged(root, "tracker_row_unclassified").length, 1);
+});
+
+test("planned and followup- rows log no warning", () => {
+  const root = family();
+  doc(root, "kid", "level: feature\nparent: fam\nunits:\n  - id: k1\n  - id: k2\n  - id: k3");
+  const context = ctxOf(root);
+  transition({ plan: plan("kid"), unit: "k3", status: "PENDING" }, context);
+  transition({ plan: plan("kid"), unit: "followup-new", status: "PENDING" }, context);
+  assert.equal(logged(root, "tracker_row_unclassified").length, 0);
+});
+
+test("a plan with no doc logs no warning", () => {
+  const root = family();
+  transition({ plan: plan("ghost"), unit: "g", status: "PENDING" }, ctxOf(root));
+  assert.equal(logged(root, "tracker_row_unclassified").length, 0);
+});
+
+test("an index read that throws never fails a transition (fail open)", () => {
+  const root = family();
+  doc(root, "broken", "level: bogus");
+  const context = ctxOf(root);
+  const event = transition({ plan: plan("kid"), unit: "stray2", status: "PENDING" }, context);
+  assert.equal(event.status, "PENDING");
+  assert.equal(logged(root, "tracker_row_unclassified").length, 0);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".craftsman", "runs", "kid.json"), "utf8"));
+  assert.equal("outcome" in manifest, false);
+});

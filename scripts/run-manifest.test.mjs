@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { currentState, transition } from "./tracker.mjs";
+import { buildIndex } from "./lib/plan-index.mjs";
 import { buildManifest, manifestPath, planSlug, syncRunManifest } from "./run-manifest.mjs";
 
 const fixtures = new Set();
@@ -109,4 +110,16 @@ test("run-manifest: features[] stays units and feature_groups is added, with and
   assert.deepEqual(manifest.features.map((f) => f.unit), ["a1", "a2", "b1"]);
   assert.deepEqual(manifest.feature_groups, [{ feature: "F1", feature_branch: "feat/f1", units: ["a1", "a2"] }]);
   assert.equal(currentState(grouped).find((r) => r.unit === "a1").scope_id, "S-a1");
+});
+
+test("run-manifest: an additive outcome block appears only with an index (ARCH-TRACKER-17, ARCH-TRACKER-07)", () => {
+  const rows = [{ key: ".::docs/plans/demo.md::a", project: ".", plan: PLAN, unit: "a", status: "COMPLETE" }];
+  const index = buildIndex([{ slug: "demo", path: PLAN, text: "---\nunits:\n  - id: a\n---\n" }]);
+  const withIndex = buildManifest(PLAN, rows, "", index);
+  assert.equal(withIndex.outcome.outcome, "delivered");
+  assert.equal(withIndex.outcome.slug, "demo");
+  assert.match(withIndex.outcome.line, /^OUTCOME: delivered/);
+  assert.equal("outcome" in buildManifest(PLAN, rows, ""), false);
+  const { outcome, ...rest } = withIndex;
+  assert.deepEqual(rest, buildManifest(PLAN, rows, ""));
 });

@@ -10,6 +10,8 @@ import path from "node:path";
 import {
   acceptanceCriteria, acceptancePath, atomicWrite, isMain, mainCheckoutRoot, projectContext, readStdin,
 } from "./lib/core.mjs";
+import { loadIndex } from "./lib/plan-index.mjs";
+import { slugOutcome } from "./lib/plan-outcome.mjs";
 
 export function planSlug(plan) {
   const slug = path.posix.basename(String(plan).split(path.sep).join("/"), ".md");
@@ -22,8 +24,9 @@ export function manifestPath(context, plan) {
   return path.join(mainCheckoutRoot(context.root), ".craftsman", "runs", `${planSlug(plan)}.json`);
 }
 
-// Pure: the manifest for `plan` from ledger rows and acceptance.md text.
-export function buildManifest(plan, rows, acceptanceText = "") {
+// Pure: the manifest for `plan` from ledger rows and acceptance.md text. An optional
+// plan-index adds the additive `outcome` key (ARCH-TRACKER-17); without one it is omitted.
+export function buildManifest(plan, rows, acceptanceText = "", index = null) {
   const criteria = acceptanceCriteria(acceptanceText).filter((c) => c.unit);
   const features = rows
     .filter((row) => row.plan === plan)
@@ -57,6 +60,7 @@ export function buildManifest(plan, rows, acceptanceText = "") {
     slug: planSlug(plan),
     features,
     feature_groups,
+    ...(index && index.get(planSlug(plan)) ? { outcome: slugOutcome(planSlug(plan), rows, index) } : {}),
   };
 }
 
@@ -66,7 +70,11 @@ export function syncRunManifest(context, plan, rows) {
   let text = "";
   try { text = fs.readFileSync(acceptancePath(context), "utf8"); } catch { /* no criteria yet */ }
   const file = manifestPath(context, plan);
-  const next = JSON.stringify(buildManifest(plan, rows, text), null, 2) + "\n";
+  let index = null;
+  try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { /* fail open: the outcome key is omitted */ }
+  let manifest;
+  try { manifest = buildManifest(plan, rows, text, index); } catch { manifest = buildManifest(plan, rows, text); }
+  const next = JSON.stringify(manifest, null, 2) + "\n";
   let current = null;
   try { current = fs.readFileSync(file, "utf8"); } catch { /* not created yet */ }
   if (current === next) return { file, changed: false };
