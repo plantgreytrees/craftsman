@@ -94,6 +94,12 @@ test("instruction.md: the (A) evidence clause counts a rule the owner superseded
   assert.match(goal, /never edit a rule to fit/);
 });
 
+test("instruction.md: stays compose-only, promises no time and names /goal with no argument (followup-auto-flow-friction s2)", () => {
+  assert.ok(instruction.includes("You only compose."), "the no-execute constraint");
+  assert.ok(instruction.includes("no time promise"), "the size report promises no time");
+  assert.ok(instruction.includes("with no argument"), "the paste note says what /goal with no argument does");
+});
+
 test("instruction.md: the goal template states the met-stop rule within its first 3 lines (ARCH-AUTO-04)", () => {
   const head = template().split("\n").slice(0, 3).join("\n");
   assert.match(head, /BLOCKED ON USER/);

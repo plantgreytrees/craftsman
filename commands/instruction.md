@@ -9,7 +9,7 @@ allowed-tools: Bash, Read, Write, Glob, Grep, AskUserQuestion
 
 > Doc-write policy: writes NOTHING under `docs/`; its only file is the saved prompt (Phase 3).
 
-You produce one prompt that, pasted into a fresh session, takes the work to **verified-complete and landed on the base branch** through the craftsman loop without re-prompting, and sizes it.
+You produce one prompt that, pasted into a fresh session, takes the work to **verified-complete and landed on the base branch** through the craftsman loop without re-prompting, and sizes it. You only compose.
 
 Target: `$ARGUMENTS`. With `--level`/`--feature`, read `commands/_features.md` § levels and flags and open the goal with its `Level:` line. If `docs/architecture/*.rules.md` exists, read `${CLAUDE_PLUGIN_ROOT}/commands/_architecture.md` once.
 
@@ -31,7 +31,7 @@ Count drivers from the idea doc, architecture decisions and touched paths (units
 | **LONG** | 4–7 units · or any migration · or ≥ 2 contract changes · or a new architecture area |
 | **EXTRA LONG** | ≥ 8 units · or more than one project · or migration + contract + security together · or the idea's verdict confidence is low |
 
-Report `Implementation weight: <BAND> — <drivers>` plus the main schedule risk (facts).
+Report `Implementation weight: <BAND> — <drivers>` plus the main schedule risk (facts, no time promise).
 
 Turn budget for the goal bound: QUICK 20 · MEDIUM 50 · LONG 100 · EXTRA LONG 180.
 
@@ -56,11 +56,11 @@ Constraints: no scope widening, skipped or weakened tests, --no-verify. Never /c
 Done when the final turn prints COMPLETION EVIDENCE: every docs/plans/TRACKER.md row for <slug> = COMPLETE (print them); (P) no unticked `- [ ]` line in .craftsman/acceptance.md for <slug>'s [unit:]/[plan:<slug>] lines (print the grep); (A) print the /craftsman:architect --update report you wrote (rule · verdict · file:line evidence): <ARCH ids> = HOLDS (one the owner superseded by a recorded decision this run counts when the report names its successor id and that HOLDS), none VIOLATED; `<test command>` exit 0; last /craftsman:scrutinise = 0 Critical, 0 Warning, 0 Architecture, 0 UNMET; /craftsman:sync-docs --all applied or "no drift"; /craftsman:merge landed it: print `git log --oneline -1 origin/<base>` (pr mode: the PR URL) and `git worktree list` with no <slug> worktree left. Also done on BLOCKED ON USER: <a decision, access, credentials, a rejected push or protected base, a manual check> + what was tried — a met stop, not a failure. Parked rows whose decisions /craftsman:auto's Phase C asked = met stop. Or stop after <N> turns, printing what remains.
 ```
 
-Drop inapplicable steps — never step 5, the (A)/(P) contracts, or their evidence (unlanded work is not done; `pr` mode's evidence is the PR URL). Idea "done" outcomes become (P) criteria via step 1. No governing rules (Phase 0 step 2) → drop (A) and its clauses; fill `<ARCH ids>` with the real ids, never a placeholder. **Measure it:** save to `.craftsman/instructions/<slug>.goal.txt`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/goal-token.mjs" <path>`, then `wc -c` it — over 4,000 → compress (shorter request, fewer restated constraints); never truncate the evidence clause or its BLOCKED ON USER / parked-rows / turn-cap exits — without them every "stop for me" reads as unmet and the Stop hook re-blocks.
+Drop inapplicable steps — never step 5, the (A)/(P) contracts, or their evidence (unlanded work is not done). Idea "done" outcomes become (P) criteria via step 1. No governing rules (Phase 0 step 2) → drop (A) and its clauses; fill `<ARCH ids>` with the real ids, never a placeholder. **Measure it:** save to `.craftsman/instructions/<slug>.goal.txt`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/goal-token.mjs" <path>`, then `wc -c` it — over 4,000 → compress (shorter request, fewer restated constraints); never truncate the evidence clause or its BLOCKED ON USER / parked-rows / turn-cap exits — without them every "stop for me" reads as unmet and the Stop hook re-blocks.
 
 ## Phase 3 — Output
 
 Print:
 1. **Implementation weight** line + drivers + main schedule risk.
 2. The prompt in one fenced block with its saved path + character count.
-3. **Before you paste** (≤ 4 bullets): run it in auto mode (unattended); the goal survives `/compact` but not `/clear`; `/goal` shows progress, `/goal clear` stops it; pasting it approves the final `/craftsman:merge` (merge + push to base, or a PR in `pr` mode) — drop step 5 first if you want to land by hand; any skipped prerequisite (`/craftsman:idea`, `/craftsman:architect`, or no rules doc: (A) unenforced) and its risk.
+3. **Before you paste** (≤ 4 bullets): run it in auto mode (unattended); the goal survives `/compact` but not `/clear`; `/goal` with no argument shows progress, `/goal clear` stops it; pasting it approves the final `/craftsman:merge` (merge + push to base, or a PR in `pr` mode) — drop step 5 first if you want to land by hand; any skipped prerequisite (`/craftsman:idea`, `/craftsman:architect`, or no rules doc: (A) unenforced) and its risk.
