@@ -23,7 +23,8 @@ export function classifyRow(row, plannedSet) {
 const open = (status) => status !== "COMPLETE" && status !== "CANCELLED";
 
 export function slugOutcome(slug, rows, index) {
-  const family = new Set([slug, ...descendantSlugs(slug, { index })]);
+  // A slug the index does not know (rows, no doc) is a family of one.
+  const family = new Set([slug, ...(index.get(slug) ? descendantSlugs(slug, { index }) : [])]);
   const plannedRows = [];
   const followups = [];
   const unclassified = [];

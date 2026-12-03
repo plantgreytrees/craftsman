@@ -66,12 +66,15 @@ export function buildManifest(plan, rows, acceptanceText = "", index = null) {
 
 // Rewrite the manifest for `plan` whenever it differs from what the ledger
 // says — including after a hand edit.
-export function syncRunManifest(context, plan, rows) {
+// An optional preloaded plan-index (null: none readable) saves the load; undefined loads here.
+export function syncRunManifest(context, plan, rows, preloaded) {
   let text = "";
   try { text = fs.readFileSync(acceptancePath(context), "utf8"); } catch { /* no criteria yet */ }
   const file = manifestPath(context, plan);
-  let index = null;
-  try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { /* fail open: the outcome key is omitted */ }
+  let index = preloaded ?? null;
+  if (preloaded === undefined) {
+    try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { /* fail open: the outcome key is omitted */ }
+  }
   let manifest;
   try { manifest = buildManifest(plan, rows, text, index); } catch { manifest = buildManifest(plan, rows, text); }
   const next = JSON.stringify(manifest, null, 2) + "\n";

@@ -3,7 +3,7 @@
 // ledger orchestrate/scrutinise already write to (scripts/tracker.mjs) and
 // renders four things only: what shipped, what needs a human decision, what's
 // next, and how far each plan is from COMPLETE. No new state to maintain.
-import { isMain, loadConfig, projectContext } from "./lib/core.mjs";
+import { isMain, loadConfig, mainCheckoutRoot, projectContext } from "./lib/core.mjs";
 import { writeDashboard } from "./lib/dashboard.mjs";
 import { writeNotes } from "./lib/export-notes.mjs";
 import { loadIndex, slugOf } from "./lib/plan-index.mjs";
@@ -46,7 +46,7 @@ function planPercents(rows) {
 function withOutcomes(plans, rows, context) {
   let index;
   try {
-    index = loadIndex(context.root);
+    index = loadIndex(mainCheckoutRoot(context.root));
   } catch {
     return plans;
   }
