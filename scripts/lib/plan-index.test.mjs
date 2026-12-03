@@ -129,3 +129,35 @@ test("13.2 removeChild edits every children: form loadIndex accepts", () => {
   assert.equal(removeChild(wrap("level2: x\n"), "a"), null);
   assert.equal(removeChild("# no front matter\n", "a"), null);
 });
+
+// ---- ARCH-PLAN-09: planned row ids ----
+const planned = (fm) => buildIndex([doc("p", fm)]).get("p").planned;
+
+test("3.2 planned: the three tracker_rows forms normalise equal", () => {
+  assert.deepEqual(planned("tracker_rows: [TRACKER#x]\n"), ["x"]);
+  assert.deepEqual(planned("tracker_rows: [p#x]\n"), ["x"]);
+  assert.deepEqual(planned("tracker_rows: [x]\n"), ["x"]);
+  assert.deepEqual(planned("tracker_rows: [TRACKER#x, p#x, x,  y , ]\n"), ["x", "y"]);
+});
+
+test("3.2 planned: [] and an absent field give []", () => {
+  assert.deepEqual(planned("tracker_rows: []\n"), []);
+  assert.deepEqual(planned(""), []);
+  assert.deepEqual(planned("tracker_rows:\n"), []);
+});
+
+test("3.2 planned: a trailing comment is stripped", () => {
+  assert.deepEqual(planned("tracker_rows: [TRACKER#a, TRACKER#b] # the rows\n"), ["a", "b"]);
+});
+
+test("3.2 planned: unit ids and scope_ids join the union without duplicates", () => {
+  assert.deepEqual(
+    planned("tracker_rows: [TRACKER#core]\nunits:\n  - id: 1\n    scope_id: core\n  - id: 2\n    scope_id: wiring\n  - id: 3\n"),
+    ["core", "1", "2", "wiring", "3"],
+  );
+});
+
+test("3.2 planned: an id containing # keeps only the text after the last #", () => {
+  assert.deepEqual(planned("tracker_rows: [TRACKER#a#b]\n"), ["b"]);
+  assert.deepEqual(planned("tracker_rows: ['#', x#]\n"), []);
+});
