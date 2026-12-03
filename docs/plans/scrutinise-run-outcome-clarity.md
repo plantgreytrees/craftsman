@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: run-outcome-clarity
 classification: in-scope — fixes for verified findings of /scrutinise run-outcome-clarity round 1 (2026-12-03, isolated scrutineer); no scope beyond them
-tracker_rows: [TRACKER#s1-isolation-hardening, TRACKER#s2-purge-fail-closed, TRACKER#s3-outcome-family-sync, TRACKER#followup-transition-origin]
+tracker_rows: [TRACKER#s1-isolation-hardening, TRACKER#s2-purge-fail-closed, TRACKER#s3-outcome-family-sync, TRACKER#followup-transition-origin, TRACKER#followup-purge-nonstring-sid, TRACKER#followup-purge-manifest-rm-quiet, TRACKER#followup-manifest-unindexed-outcome, TRACKER#followup-ancestor-resync-coverage]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -79,6 +79,18 @@ Smaller consistency fixes ride along: an unindexed slug, the digest's index root
 | Round | Date | Critical | Warning | Suggestion | Isolation |
 |---|---|---|---|---|---|
 | 1 | 2026-12-03 | 0 | 4 | 7 | isolated |
+| 2 | 2026-12-03 | 0 | 0 | 5 | isolated — all 7 criteria MET, 0 Architecture; loop exits, Suggestions become flagged follow-ups |
+
+## Round 2 findings (latest; verified at file:line by root)
+
+Ranges `cb862a4^1..cb862a4`, `3dc12e6^1..3dc12e6`, `74d9ce1^1..74d9ce1`; floor 2094/2094, lint PASS, real ledger hash unchanged across the run.
+
+- **R2-S1 [Suggestion][Security]** `scripts/tracker.mjs:668`: `bare` treats a non-string `session_id` (`false`, `0`, `{}`) as given. `sidOf` maps `false`/`0` to `"shared"`, so the any-session /auto check is skipped. Rules: ARCH-TRACKER-19, ARCH-SAFETY-17. The fix goes to `followup-purge-nonstring-sid`, which also corrects the `anySessionAutoActive` comment (`tracker.mjs:649-656`: markers are read only from `STATE_DIR`).
+- **R2-S2 [Suggestion][Correctness]** `scripts/tracker.mjs:684`: an uncaught `fs.rmSync` of the manifest runs after the ledger rewrite and before `tracker_purged` is logged. An EISDIR or EACCES error there would leave committed keys unexcused. The fix goes to `followup-purge-manifest-rm-quiet`.
+- **R2-S3 [Suggestion][Cross-unit]** `scripts/run-manifest.mjs:63` still gates `outcome` on `index.get(slug)`, while `tracker.mjs outcome` and digest report an unindexed slug as a family of one (ARCH-TRACKER-17). This finding and **R2-S4** (`scripts/digest.mjs:44-45`, a stale comment) go to `followup-manifest-unindexed-outcome`.
+- **R2-S5 [Suggestion][Test-coverage]** `scripts/tracker-outcome.test.mjs:125-141`: the ancestor re-sync (`tracker.mjs:358-366`) is tested only for `scrutinise-X` → X. Untested are a multi-level chain, an ancestor with no rows (which now gains `runs/<epic>.json` with `features: []`) and the `seen` guard. The fix goes to `followup-ancestor-resync-coverage`.
+
+**Residual risk:** the real ledger still holds 10 doc-less fixture-style plans: a, release, demo, other, example, f, live, big, gone and keep. Digest now shows them as outcomes. Removing them is owner-run purge (ARCH-TRACKER-19) and never done by a run.
 
 ## Round 1 findings (verified at file:line by root)
 
@@ -165,6 +177,11 @@ Depends on: s2-purge-fail-closed
 ## Follow-up (PENDING, flagged, not driven)
 
 - **followup-transition-origin** (S2): `transition` carries an optional `origin` (`plan` | `follow-up`, validated) onto the event, additive per ARCH-TRACKER-02, so `classifyRow`'s origin path is reachable. This adds a new input surface to the tracker CLI, so it waits for an owner decision.
+
+- **followup-purge-nonstring-sid** (R2-S1): `bare = typeof session_id !== "string" || !session_id.trim()`, with `false` and `0` added to the `tracker-purge.test.mjs` refusal loop.
+- **followup-purge-manifest-rm-quiet** (R2-S2): make the manifest removal bookkeeping, either with try/catch or by moving it after `logEvent`.
+- **followup-manifest-unindexed-outcome** (R2-S3, R2-S4): gate the manifest `outcome` only on `index` (or document the exception in ARCH-TRACKER-17), and fix the digest comment.
+- **followup-ancestor-resync-coverage** (R2-S5): add an epic/story fixture, and decide whether an ancestor with no rows gets a manifest.
 
 ## Verification background
 
