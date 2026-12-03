@@ -13,7 +13,7 @@ Target: `$ARGUMENTS`; for `--level`/`--feature` read `commands/_features.md` § 
 
 ## Phase A — Ask
 
-Run each stage not yet run, in order. Unknown slug → `tracker.mjs lookup` before treating it as new. `/idea <request>` (no `docs/ideas/<slug>.md`) → `/architect <slug>` (idea not `architected` while it touches a governed area) → `/plan <slug>` (no `docs/plans/<slug>.md`). Collect every open decision they surface and ask them all now with `AskUserQuestion`, before Phase B.
+Run each stage not yet run, in order. Unknown slug → `tracker.mjs lookup` before treating it as new. `/idea <request>` (no `docs/ideas/<slug>.md`) → `/architect <slug>` (idea not `architected` while it touches a governed area) → `/plan <slug>` (no `docs/plans/<slug>.md`). Collect every open decision they surface; ask them all now with `AskUserQuestion`, before Phase B.
 
 **Never default an open decision** (ARCH-AUTO-02). A default is allowed only for a conventional choice the repo already settles (naming, file layout, test placement); say which. Record each answer where its stage keeps it.
 
@@ -28,8 +28,8 @@ Run each stage not yet run, in order. Unknown slug → `tracker.mjs lookup` befo
 
 ## Phase C — Ask again
 
-When the goal ends, build the round from the ledger, not from memory: `tracker.mjs` `status` for the slug (its derived view is `.craftsman/runs/<slug>.json`, ARCH-TRACKER-01). Every PARKED row of an autonomous run carries `decision {question, options[], recommended?}` (ARCH-TRACKER-03) — a unit's open question or a landing park (conflict, ff-only, rejected push, auto-merge; ARCH-LAND-06). Gather, in one consolidated `AskUserQuestion` round: each PARKED row's decision, asked with its own question and options and its `recommended` marked; each `/craftsman:scrutinise` finding needing a judgement call; and the rows still open. A PARKED row without a decision → ask what it needs; never guess. Apply the answers (plan amendment, unpark via `tracker.mjs` with the answer as evidence, re-scope) before the next pass.
+When the goal ends, build the round from the ledger, not from memory: `tracker.mjs` `status` for the slug (view: `.craftsman/runs/<slug>.json`, ARCH-TRACKER-01). Every PARKED row of an autonomous run carries `decision {question, options[], recommended?}` (ARCH-TRACKER-03) — a unit's open question or a landing park (conflict, ff-only, rejected push, auto-merge; ARCH-LAND-06). Gather, in one consolidated `AskUserQuestion` round: each PARKED row's decision, asked with its own question and options and its `recommended` marked; each `/craftsman:scrutinise` finding needing a judgement call; and the rows still open. A PARKED row without a decision → ask what it needs; never guess. Apply the answers (plan amendment, unpark via `tracker.mjs` with the answer as evidence, re-scope) before the next pass.
 
 ## Finish
 
-End **every** run by listing the remaining rows for the slug (id, status, decision or blocker) and prompting the user to continue — `/craftsman:auto <slug>` runs the next Phase B → C pass (ARCH-AUTO-03). Repeat B–C until every row for the slug is COMPLETE; then say so.
+End **every** run by printing `tracker.mjs outcome <slug>`'s line first, then the remaining rows (id, status, decision/blocker), follow-ups counted apart, and prompting to continue — `/craftsman:auto <slug>` runs the next pass (ARCH-AUTO-03). Repeat B–C until the outcome is delivered.

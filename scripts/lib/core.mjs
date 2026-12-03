@@ -371,7 +371,7 @@ export function readAutoMarker(sid) {
   } catch { return null; } // absent, or a legacy timestamp-only marker
 }
 // A slug resolves through plan-index: an epic or story owns its descendants'
-// rows (ARCH-AUTO-09). An unindexed slug stands for itself.
+// rows (ARCH-AUTO-12). An unindexed slug stands for itself.
 function planSlugs(plan, context) {
   try {
     const root = mainCheckoutRoot(context?.root || PROJECT_ROOT);

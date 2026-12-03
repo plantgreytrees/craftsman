@@ -27,7 +27,7 @@ After each unit lands (`FEATURE_MERGED`), park, block and land-feature: `S track
 
 ## levels and flags
 Read only when `--level`, `--feature` or `level:` applies. Slugs resolve through plan-index (ARCH-PLAN-06); a parent expands to `children:` order, else priority then slug.
-- `--level epic|story|feature|unit` (default feature); `--feature <id>`. A story defaults to one feature (first open, unclaimed); `story|epic` run the whole subtree; `unit` is `--step` (ARCH-PLAN-03).
-- /auto ends when every resolved row is COMPLETE (ARCH-AUTO-09).
+- `--level epic|story|feature|unit` (default feature); `--feature <id>`. A story defaults to one feature (first open, unclaimed); `story|epic` run the subtree; `unit` is `--step` (ARCH-PLAN-03).
+- /auto ends when the slug's outcome is delivered (ARCH-AUTO-12).
 - /instruction goal text opens `Level: <level> · feature: <id> · wave allowance: <n>` (n = `execution.maxSubagents`, 1 = no wave; ARCH-ENGINE-16).
 - /plan writes `level`, `parent`, `children`, `priority`.

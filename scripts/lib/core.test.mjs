@@ -689,7 +689,7 @@ test("featureCriteria: mixed lines - last feature gets its tagged plus untagged,
   assert.equal(acceptanceCriteria(FC_TEXT)[4].unit, "u2");
 });
 
-// ARCH-AUTO-08, ARCH-AUTO-09
+// ARCH-AUTO-08, ARCH-AUTO-12
 function autoRun(events, docs, markers, expr) {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-auto-feat-")));
   try {
