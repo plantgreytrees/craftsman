@@ -48,7 +48,7 @@ function levelFlags(args) {
   return out;
 }
 
-// The feature plan a slug stands for (ARCH-AUTO-09): an epic or story slug
+// The feature plan a slug stands for (ARCH-AUTO-12): an epic or story slug
 // resolves through plan-index to its first feature's plan; a feature plan or an
 // unindexed slug stands for itself. With --level/--feature (flagged) every
 // resolved feature's units are granted, plus one extra per feature (ARCH-AUTO-08).

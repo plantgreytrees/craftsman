@@ -61,9 +61,11 @@ test("auto.md: Phase B sizes a fresh turn cap from instruction.md's bands and fa
 
 test("auto.md: every run ends by listing the remaining rows and prompting to continue (ARCH-AUTO-03)", () => {
   const finish = section(auto, "## Finish");
-  assert.match(finish, /End \*\*every\*\* run by listing the remaining rows/);
-  assert.match(finish, /prompting the user to continue — `\/craftsman:auto <slug>`/);
-  assert.match(finish, /until every row for the slug is COMPLETE/);
+  assert.match(finish, /End \*\*every\*\* run by printing `tracker\.mjs outcome <slug>`'s line first, then the remaining rows/);
+  assert.match(finish, /follow-ups counted apart/);
+  assert.match(finish, /prompting to continue — `\/craftsman:auto <slug>`/);
+  assert.match(finish, /Repeat B–C until the outcome is delivered/);
+  assert.doesNotMatch(finish, /until every row for the slug is COMPLETE/);
 });
 
 test("auto.md: states its git authority and its limits (ARCH-LAND-01/05)", () => {
@@ -81,6 +83,8 @@ function template() {
 test("instruction.md: the goal template keeps the evidence clause, BLOCKED ON USER and the parked-rows met stop (ARCH-AUTO-04)", () => {
   const goal = template();
   assert.match(goal, /Done when the final turn prints COMPLETION EVIDENCE/);
+  assert.match(goal, /printed `tracker\.mjs outcome <slug>` line reads delivered/);
+  assert.doesNotMatch(goal, /every docs\/plans\/TRACKER\.md row for <slug> = COMPLETE/);
   assert.match(goal, /BLOCKED ON USER: /);
   assert.match(goal, /Parked rows whose decisions \/craftsman:auto's Phase C asked = met stop\./);
 });

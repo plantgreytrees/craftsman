@@ -212,7 +212,7 @@ test("orchestrate-scope-guard: a prompt that merely mentions /auto, or /automate
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-// ARCH-AUTO-09: an epic slug sizes grants from, and re-points the marker to,
+// ARCH-AUTO-12: an epic slug sizes grants from, and re-points the marker to,
 // the resolved feature plan — not the parent doc.
 test("orchestrate-scope-guard: /auto on an epic slug resolving to two features grants and marks the first feature plan", () => {
   const dir = tmpProject();
