@@ -147,7 +147,7 @@ if (isMain(import.meta.url)) {
           try { fs.unlinkSync(file); } catch {}
         }
       }
-      process.stdout.write(`worktree binding released for session ${sidOf(input)}\n`);
+      process.stdout.write(`worktree binding released for session ${sidOf(input)}${input.worktree_path ? ` worktree_path: ${input.worktree_path}` : ""}\n`);
       process.exit(0);
     }
     const scope = normalizeScope(input);
@@ -219,11 +219,17 @@ function refuseDirtyWorktree(input) {
   try {
     // A directory that is not itself a worktree root (a plain dir inside the main checkout) must not read its parent's status.
     const top = execFileSync("git", ["-C", w, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    if (fs.realpathSync(top) !== fs.realpathSync(w)) return;
+    if (fs.realpathSync(top) !== fs.realpathSync(w)) {
+      // Only a plain directory is let through: one git registers as a worktree whose .git is gone stays unreadable.
+      const listed = execFileSync("git", ["-C", top, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+      if (!listed.split("\n").some((l) => l.startsWith("worktree ") && fs.existsSync(l.slice(9)) && fs.realpathSync(l.slice(9)) === fs.realpathSync(w))) return;
+      throw new Error("not a readable git worktree");
+    }
     dirty = execFileSync("git", ["-C", w, "status", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {}
   if (dirty === "") return;
   logEvent({ ev: "scope_release_refused", sid: sidOf(input), worktree: w });
+  process.stdout.write(`scope release refused, worktree_path: ${w}\n`);
   process.stderr.write(dirty === undefined
     ? `craftsman: scope release refused: ${w} is not a readable git worktree — remove it, release again, then run \`git worktree prune\`.\n`
     : `craftsman: scope release refused: ${w} has uncommitted changes — commit them (wip: when parking or blocking), then release again.\n`);

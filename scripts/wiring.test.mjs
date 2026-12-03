@@ -421,7 +421,14 @@ test("wiring: the unit-runner protocol and the engine use the same scope activat
   assert.equal(release.length, 1, "one release call, named by every stop path");
   assert.match(release[0], /\{action:"release", session_id, project, plan, unit, worktree_path\}/, "release names the unit and its worktree");
   const section = (name) => runner.split(/^## /m).find((s) => s.startsWith(name)) || "";
-  for (const role of ["land", "block"]) assert.match(section(role), /as park step 2/i, `${role} releases as park does`);
+  assert.match(section("block"), /as park step 2/i, "block releases as park does");
+  // S1: a dead runner has no path, so a by-unit refusal names the worktree and the stop role commits wip: there itself
+  assert.match(section("park"), /\(no path: by unit; refused naming a worktree: commit `wip:` there, release again\)/, "park step 2 recovers a by-unit refusal");
+  const land2 = section("land").split("\n").find((l) => l.startsWith("2. ")) || "";
+  assert.match(land2, /`S scope` release call of park step 2/, "land step 2 names the release call");
+  assert.doesNotMatch(land2, /wip:|cleanup/, "land step 2 is the release call only");
+  const features = read("commands/_features.md");
+  assert.match(features, /`S scope` release `\{action:"release", session_id, project, plan, unit, worktree_path\}` \(no path: by unit[;)]/, "_features.md release call carries plan, unit and the by-unit fallback");
   // the engine feeds every stopping role the worktree_path and, through the common brief, plan and unit
   assert.match(engine, /`plan: \$\{args\.plan\}`/);
   assert.match(engine, /`unit: \$\{u\.unit\}`/);

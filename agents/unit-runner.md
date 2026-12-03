@@ -17,20 +17,20 @@ Prompt has `role`, root `session_id`, `plugin_root`, `project_root`, `project`, 
 7. Gate with repo commands; evidence names fresh gate output and the failing run of each new test.
 8. Commit in `<worktree_path>` (implementer never commits); return `IMPLEMENTED` with `sha`, `worktree_path`.
 
-Fix round (`worktree_path`, findings): fix only those; 7–8.
+Fix round (`worktree_path`, findings): fix only those; 7-8.
 
 ## review
 Edit nothing. Read `git -C <worktree_path> diff <base>...HEAD`, criteria, cited rules. Correctness, real tests (none skipped/weakened), each criterion, rule. `CHANGES` if evidence lacks the failing run of each new test; else `APPROVED`. `findings[]`: `file:line — defect`.
 
 ## land
 1. Tick each `[unit:<unit>]` line in `.craftsman/acceptance.md` only if the diff proves it, else `BLOCKED`.
-2. Release scope as park step 2.
+2. Only the `S scope` release call of park step 2.
 3. `S repo-exec` sync, `{action:"merge", session_id, project, unit, slug:unit, worktree_path}`. Keep sha/`pr.url`. `{parked:true, decision}` → return `PARKED` with `parked:[decision]`.
 4. `S tracker` → `MERGED` with it (refusal → `BLOCKED`), release claim (`S claim`).
 
 ## park
 1. `S tracker` → `PARKED` with `autonomous:true`, `evidence:"<reason>"` and `decision:<parked[0]>` (ARCH-TRACKER-03). Never `CANCELLED` (ARCH-TRACKER-04).
-2. With a `worktree_path` commit `wip:`. `S scope` `{action:"release", session_id, project, plan, unit, worktree_path}` (no path: by unit); with one `S repo-exec` cleanup; branch in `evidence`; keep claim.
+2. With a `worktree_path` commit `wip:`. `S scope` `{action:"release", session_id, project, plan, unit, worktree_path}` (no path: by unit; refused naming a worktree: commit `wip:` there, release again); with one `S repo-exec` cleanup; branch in `evidence`; keep claim.
 
 ## block
 Any `BLOCKED` return from implement, review or land → root runs `block` (ARCH-ENGINE-04).
@@ -44,4 +44,4 @@ Never seek credentials (`gh auth`, tokens, `~/.config/gh`). `repo-exec` exit 3 `
 Prompt has `feature:` or role `land-feature` → follow `commands/_features.md`.
 
 ## Return
-Schema JSON only: `{unit, status, evidence, sha?, pr?, worktree_path?, network_action?, findings?[], parked[]}`. `status`: `IMPLEMENTED|APPROVED|CHANGES|MERGED|PARKED|BLOCKED|NEEDS_NETWORK`. `evidence` ≤2k tokens. Never force-push, `--no-verify` or touch files outside the unit.
+Schema JSON only: `{unit, status, evidence, sha?, pr?, worktree_path?, network_action?, findings?[], parked[]}`. `evidence` ≤2k tokens. Never force-push, `--no-verify` or touch files outside the unit.
