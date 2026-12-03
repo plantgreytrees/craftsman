@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import {
   isMain, atomicWrite, logEvent, projectContext, readStdin, sidOf,
   loadConfig, enabled, acceptancePath, acceptanceCriteria, uncheckedAcceptance,
-  mainCheckoutRoot, loadWorkspaceManifest, autoActive,
+  mainCheckoutRoot, loadWorkspaceManifest, autoActive, sessionDir,
 } from "./lib/core.mjs";
-import { syncRunManifest } from "./run-manifest.mjs";
+import { syncRunManifest, manifestPath } from "./run-manifest.mjs";
 import { parseBlockRows, archivedSlugsOf, planSlug, slugKey } from "./lib/ledger-rows.mjs";
 import { BLOCK_BEGIN, BLOCK_END, BLOCK_RE, droppedKeys, generatedBlock } from "./lib/ledger-keys.mjs";
 import { loadIndex, slugOf } from "./lib/plan-index.mjs";
@@ -625,6 +625,17 @@ export function archivePlan(input, context = projectContext(".")) {
   return { plan: input.plan, archived, archive: archivePath(context) };
 }
 
+// True when any session directory (the context's and the default one autoActive reads) holds an active /auto marker.
+function anySessionAutoActive(context) {
+  const roots = new Set([path.dirname(sessionDir("x", context)), path.dirname(sessionDir("x"))]);
+  for (const root of roots) {
+    let names = [];
+    try { names = fs.readdirSync(root); } catch { continue; }
+    if (names.some((name) => autoActive(name, context))) return true;
+  }
+  return false;
+}
+
 // Drop a plan's rows with no archive heading (ARCH-TRACKER-19): owner-run cleanup of a
 // plan whose doc and archive entry are both gone. Refuses an autonomous caller, an active
 // /auto run, a plan doc or archive heading that still exists, and a plan with no rows.
@@ -632,7 +643,12 @@ export function purgePlan(input, context = projectContext(".")) {
   if (typeof input.plan !== "string" || !input.plan.trim()) throw new Error("purge needs plan");
   if (typeof input.reason !== "string" || !input.reason.trim()) throw new Error("purge refused: needs a reason");
   if (input.autonomous === true) throw new Error("purge refused: autonomous callers may not purge; the owner runs it");
-  if (autoActive(sidOf(input), context)) throw new Error("purge refused: a /craftsman:auto run is active for this session");
+  // Fail closed: with no session_id sidOf reads the shared id, which says nothing about the
+  // other sessions, so any session's active /auto marker refuses. A given id keeps its own check.
+  const bare = typeof input.session_id !== "string" ? input.session_id == null || input.session_id === "" : !input.session_id.trim();
+  if (bare) {
+    if (anySessionAutoActive(context)) throw new Error("purge refused: no session_id and a /craftsman:auto run is active");
+  } else if (autoActive(sidOf(input), context)) throw new Error("purge refused: a /craftsman:auto run is active for this session");
   const slug = planSlug(input.plan);
   const doc = path.join(mainCheckoutRoot(context.root), "docs", "plans", `${slug}.md`);
   if (fs.existsSync(doc)) throw new Error(`purge refused: plan doc docs/plans/${slug}.md exists; retire it with archive instead`);
@@ -644,6 +660,8 @@ export function purgePlan(input, context = projectContext(".")) {
     if (!rows.length) throw new Error(`purge refused: no tracker rows for ${input.plan}`);
     const kept = events.filter((event) => event.plan !== input.plan);
     atomicWrite(file, kept.length ? kept.map((e) => JSON.stringify(e)).join("\n") + "\n" : "");
+    // The derived run manifest goes with its rows; another plan's manifest is untouched.
+    fs.rmSync(manifestPath(context, input.plan), { force: true });
     return rows.map((row) => row.unit);
   });
   logEvent({ ev: "tracker_purged", plan: input.plan, units: units.length, reason: input.reason.trim() }, context);
