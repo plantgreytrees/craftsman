@@ -18,8 +18,11 @@ const SEED = [[GONE, "a"], [GONE, "b"], [KEEP, "c"]];
 const SID = "purge-session";
 const fixtures = [];
 const realSessions = path.join(STATE_DIR, "sessions");
-const snapshot = () => { try { return fs.readdirSync(realSessions, { recursive: true }).sort(); } catch { return null; } };
-const sessionsBefore = snapshot();
+// Only this file's own session ids are probed: the real sessions tree holds live sessions' state.
+const ownSessionDirs = [SID].map((sid) => path.join(realSessions, sid));
+const assertNoOwnSessionDirs = () => { for (const dir of ownSessionDirs) assert.equal(fs.existsSync(dir), false, `${dir} leaked into the real state dir`); };
+
+test("before: none of this file's session dirs exist under the real sessions dir", assertNoOwnSessionDirs);
 
 afterEach(() => { for (const f of fixtures.splice(0)) fs.rmSync(f, { recursive: true, force: true }); });
 
@@ -160,6 +163,4 @@ test("a purge excuses only its plan's committed keys; a purge without plan excus
   assert.equal(archivedPlans(context).plans.size, 0, "a purge before the last publish is already published");
 });
 
-test("the real repo's .craftsman/sessions is unchanged", () => {
-  assert.deepEqual(snapshot(), sessionsBefore);
-});
+test("after: none of this file's session dirs exist under the real sessions dir", assertNoOwnSessionDirs);

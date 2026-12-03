@@ -9,15 +9,16 @@ import { transition } from "./tracker.mjs";
 // ARCH-TRACKER-20: no test writes a ledger outside its own fixture. The suites
 // that call tracker.mjs run twice against a scratch repository R that already
 // holds a committed ledger: once with TMPDIR inside R, once with GIT_DIR set to
-// R. Either way R's ledger must stay byte-identical and R must gain no runs/.
-const SUITES = ["digest", "run-manifest", "loop-smoke", "tracker"].map((name) => path.join(import.meta.dirname, `${name}.test.mjs`));
+// R, once with GIT_COMMON_DIR and GIT_INDEX_FILE set to R's. Every time R's
+// ledger must stay byte-identical and R must gain no runs/.
+const SUITES = ["digest", "run-manifest", "loop-smoke", "tracker", "tracker-purge", "tracker-outcome"].map((name) => path.join(import.meta.dirname, `${name}.test.mjs`));
+const GIT_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"];
 const GIT = ["-c", "user.name=isolation", "-c", "user.email=isolation@example.invalid"];
 
 function scratchRepo() {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-isolation-")));
   const env = { ...process.env };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
+  for (const name of GIT_VARS) delete env[name];
   execFileSync("git", ["init", "-q", base], { env });
   // The sentinel is a real ledger event, so a leaked write would append to it.
   transition({ plan: "docs/plans/sentinel.md", unit: "sentinel", status: "PENDING" }, { id: ".", root: base, stateDir: path.join(base, ".craftsman") });
@@ -31,8 +32,7 @@ function scratchRepo() {
 function runSuites(env) {
   const clean = { ...process.env, ...env };
   delete clean.NODE_TEST_CONTEXT; // a nested `node --test` must report on its own, not as this run's child
-  if (!("GIT_DIR" in env)) delete clean.GIT_DIR;
-  if (!("GIT_WORK_TREE" in env)) delete clean.GIT_WORK_TREE;
+  for (const name of GIT_VARS) if (!(name in env)) delete clean[name];
   return spawnSync(process.execPath, ["--test", ...SUITES], { env: clean, encoding: "utf8", timeout: 240000 });
 }
 
@@ -47,6 +47,7 @@ function assertEnclosingRepoUntouched(repo, before, run) {
 for (const [name, envFor] of [
   ["TMPDIR inside a scratch git repository", (repo) => ({ TMPDIR: path.join(repo, "tmp") })],
   ["GIT_DIR set to a scratch git repository", (repo) => ({ GIT_DIR: path.join(repo, ".git") })],
+  ["GIT_COMMON_DIR and GIT_INDEX_FILE set to a scratch git repository", (repo) => ({ GIT_COMMON_DIR: path.join(repo, ".git"), GIT_INDEX_FILE: path.join(repo, ".git", "index") })],
 ]) {
   test(`tracker isolation: ${name} leaves the enclosing ledger and runs/ alone`, () => {
     const repo = scratchRepo();
