@@ -134,6 +134,9 @@ export function docGoal(text) {
   return /^#[ \t]+(.+?)[ \t]*$/m.exec(String(text ?? "").replace(/^---\r?\n[\s\S]*?\r?\n---/, ""))?.[1] ?? "";
 }
 const asList = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+// A tracker_rows entry is `TRACKER#id`, `<slug>#id` or a bare id; only the text after the last `#` counts (ARCH-PLAN-09).
+// An id that itself contains `#` is therefore cut at its last `#`. Blank entries are ignored.
+const normalizeRowId = (v) => String(v ?? "").trim().split("#").pop().trim();
 
 // ---- building ----
 // docs: [{ slug?, path?, text }] ; returns the validated index.
@@ -148,7 +151,7 @@ export function buildIndex(docs) {
     const level = fm.level == null ? "feature" : String(fm.level);
     if (!LEVELS.includes(level)) throw new Error(`${slug}: invalid level '${level}'`);
     if (fm.priority != null && !PRIORITIES.includes(String(fm.priority))) throw new Error(`${slug}: invalid priority '${fm.priority}'`);
-    const units = asList(fm.units).filter((u) => u && typeof u === "object" && u.id != null).map((u) => ({ id: String(u.id), feature: u.feature == null ? null : String(u.feature) }));
+    const units = asList(fm.units).filter((u) => u && typeof u === "object" && u.id != null).map((u) => ({ id: String(u.id), scope_id: u.scope_id == null ? null : String(u.scope_id), feature: u.feature == null ? null : String(u.feature) }));
     let features;
     if (Array.isArray(fm.features) && fm.features.length) {
       features = fm.features.map((f) => {
@@ -160,12 +163,16 @@ export function buildIndex(docs) {
     } else {
       features = [{ id: slug, units: units.map((u) => u.id), implicit: true }];
     }
+    const planned = [...new Set([
+      ...asList(fm.tracker_rows).map(normalizeRowId),
+      ...units.flatMap((u) => [u.id, u.scope_id]).filter((v) => v != null).map(normalizeRowId),
+    ].filter(Boolean))];
     nodes.set(slug, {
       slug, path: doc.path || null, ownLevel: fm.level == null ? null : level, level, derived: DERIVED.test(slug),
       parent: fm.parent == null || fm.parent === "" ? null : slugOf(fm.parent),
       declaredChildren: fm.children == null ? null : asList(fm.children).map(slugOf),
       ownPriority: fm.priority == null ? null : String(fm.priority),
-      priority: "P2", features, units: units.map((u) => u.id), children: [],
+      priority: "P2", features, units: units.map((u) => u.id), planned, children: [],
     });
   }
   // dangling + cycles
