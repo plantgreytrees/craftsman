@@ -121,3 +121,35 @@ test("an index read that throws never fails a transition (fail open)", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, ".craftsman", "runs", "kid.json"), "utf8"));
   assert.equal("outcome" in manifest, false);
 });
+
+test("a transition on a derived scrutinise- row re-syncs the source plan's manifest (delivered -> open)", () => {
+  const root = gitRootedTmp("craftsman-outcome-");
+  fixtures.push(root);
+  doc(root, "x", "level: feature\nunits:\n  - id: x1");
+  doc(root, "scrutinise-x", "parent: x\nunits:\n  - id: s1");
+  const context = ctxOf(root);
+  const file = path.join(root, ".craftsman", "tracker", "events.jsonl");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    key: `.::${plan("x")}::x1`, project: ".", plan: plan("x"), unit: "x1", status: "COMPLETE", evidence: "seed", updated_at: "2026-01-01T00:00:00.000Z",
+  }) + "\n");
+  const manifestFile = path.join(root, ".craftsman", "runs", "x.json");
+  transition({ plan: plan("x"), unit: "x1", status: "COMPLETE", evidence: "again" }, context);
+  assert.equal(JSON.parse(fs.readFileSync(manifestFile, "utf8")).outcome.outcome, "delivered");
+  transition({ plan: plan("scrutinise-x"), unit: "s1", status: "PENDING" }, context);
+  assert.equal(JSON.parse(fs.readFileSync(manifestFile, "utf8")).outcome.outcome, "open");
+});
+
+test("outcome CLI: a slug with rows but no plan doc reports as a family of one", () => {
+  const root = family();
+  const file = ledgerPath(ctxOf(root));
+  fs.appendFileSync(file, JSON.stringify({
+    key: `.::${plan("ghost")}::g1`, project: ".", plan: plan("ghost"), unit: "g1", status: "PENDING", evidence: "seed", updated_at: "2026-01-01T00:00:00.000Z",
+  }) + "\n");
+  const done = cli(root, { action: "outcome", project: ".", slug: "ghost" });
+  assert.equal(done.status, 0, done.stderr);
+  const out = JSON.parse(done.stdout.split("\n")[0]);
+  assert.equal(out.slug, "ghost");
+  assert.equal(out.outcome, "not determined");
+  assert.equal(logged(root, "run_outcome").length, 1);
+});

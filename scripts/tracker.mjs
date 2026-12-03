@@ -309,21 +309,24 @@ export function transition(input, context = projectContext(input.project || ".")
   if (event.status === "MERGED" && event.previous_status !== "MERGED") {
     try { event.acceptance = reconcileAcceptance(context, input); } catch { /* bookkeeping — never fail the transition */ }
   }
-  if (!event.previous_status) warnUnclassified(context, event);
+  let index = null; // one plan-index load per transition; fail open
+  try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { /* the warning and the outcome key are skipped */ }
+  if (!event.previous_status) warnUnclassified(context, event, index);
   delete event.previous_status;
   syncQuietly(context);
-  manifestQuietly(context, [event.plan]);
+  manifestQuietly(context, [event.plan], index);
   return event;
 }
 
 // A row's first event that ARCH-TRACKER-17 would class unclassified, for a plan whose
 // doc exists, is logged (ARCH-TRACKER-21). A warning only: it never refuses or fails.
-function warnUnclassified(context, event) {
+function warnUnclassified(context, event, index) {
   try {
+    if (!index) return;
     const root = mainCheckoutRoot(context.root);
     const slug = slugOf(event.plan);
     if (!fs.existsSync(path.join(root, "docs", "plans", `${slug}.md`))) return;
-    const planned = new Set(loadIndex(root).get(slug)?.planned ?? []);
+    const planned = new Set(index.get(slug)?.planned ?? []);
     if (classifyRow(event, planned) === "unclassified") logEvent({ ev: "tracker_row_unclassified", plan: event.plan, unit: event.unit }, context);
   } catch { /* fail open */ }
 }
@@ -344,10 +347,27 @@ export function outcomeOf(input, context = projectContext(input?.project || ".")
 
 // The derived .craftsman/runs/<slug>.json (ARCH-TRACKER-01) — bookkeeping,
 // so like the TRACKER.md view it never fails the ledger write.
-function manifestQuietly(context, plans) {
+// A changed plan's ancestors are re-synced too: a derived scrutinise-X row moves X's outcome.
+// `index` undefined loads here; null (an unreadable index) skips the ancestors and the outcome key.
+function manifestQuietly(context, plans, index) {
   try {
     const rows = currentState(context);
-    for (const plan of new Set(plans)) syncRunManifest(context, plan, rows);
+    if (index === undefined) {
+      try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { index = null; }
+    }
+    const targets = new Set();
+    for (const plan of new Set(plans)) {
+      targets.add(plan);
+      const seen = new Set([slugOf(plan)]);
+      for (let node = index?.get(slugOf(plan)); node?.parent && !seen.has(node.parent); node = index.get(node.parent)) {
+        seen.add(node.parent);
+        const own = rows.find((row) => slugOf(row.plan) === node.parent);
+        targets.add(own?.plan ?? `docs/plans/${node.parent}.md`);
+      }
+    }
+    for (const plan of targets) {
+      try { syncRunManifest(context, plan, rows, index); } catch { /* one manifest never blocks the rest */ }
+    }
   } catch { /* the next transition regenerates it */ }
 }
 

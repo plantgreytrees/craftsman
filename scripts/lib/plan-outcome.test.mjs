@@ -94,6 +94,21 @@ test("slugOutcome: the family includes a derived scrutinise- doc", () => {
   assert.equal(run([{ plan: "docs/plans/empty.md", unit: "zz", status: "PENDING" }]).unclassified.length, 0);
 });
 
+test("slugOutcome: a slug missing from the index is a family of one, rows classified against an empty planned set", () => {
+  const r = run([
+    { plan: "docs/plans/ghost.md", unit: "g1", status: "COMPLETE" },
+    { plan: "docs/plans/ghost.md", unit: "followup-1", status: "PENDING" },
+    { plan: "docs/plans/ghost.md", unit: "g2", status: "PENDING" },
+    { plan: "docs/plans/main.md", unit: "a", status: "PENDING" },
+  ], "ghost");
+  assert.equal(r.slug, "ghost");
+  assert.equal(r.planned_total, 0);
+  assert.equal(r.followups_total, 1);
+  assert.deepEqual(r.unclassified.map((u) => u.unit), ["g2"]);
+  assert.equal(r.outcome, OUTCOMES.NOT_DETERMINED);
+  assert.equal(run([], "ghost").outcome, OUTCOMES.OPEN);
+});
+
 test("slugOutcome: line snapshot", () => {
   assert.equal(
     run([row("a", "COMPLETE"), row("b", "MERGED"), row("followup-1", "PENDING")]).line,

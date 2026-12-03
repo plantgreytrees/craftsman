@@ -2,7 +2,9 @@ import { afterEach, test } from "node:test";
 import { gitRootedTmp } from "./lib/fixture-root.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { transition } from "./tracker.mjs";
 import { buildDigest, renderDigest } from "./digest.mjs";
 
@@ -36,7 +38,8 @@ test("digest: buckets rows into done, decisions, next, and per-plan percent", ()
   assert.equal(digest.decisions[0].unit, "unit-2");
   assert.equal(digest.next.length, 1);
   assert.equal(digest.next[0].unit, "unit-3");
-  assert.deepEqual(digest.plans, [{ plan: "docs/plans/a.md", percent: 33, shippedNotConfirmed: 0, total: 3 }]);
+  // No plan doc: the slug is a family of one, so its rows still earn an outcome (unclassified, open).
+  assert.deepEqual(digest.plans, [{ plan: "docs/plans/a.md", percent: 33, shippedNotConfirmed: 0, total: 3, outcome: "not determined", followupsOpen: 0 }]);
 });
 
 test("digest: empty ledger yields empty buckets, not an error", () => {
@@ -135,4 +138,23 @@ test("digest: an unreadable plan index keeps the percent line", () => {
   const digest = buildDigest(selected);
   assert.equal(digest.plans[0].outcome, undefined);
   assert.match(renderDigest(digest), /docs\/plans\/a\.md: 0%\n/);
+});
+
+test("digest: a linked-worktree root reads the main checkout's plan docs", () => {
+  const main = context();
+  writePlanDoc(main, "a", ["unit-1"]);
+  const holder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-digest-wt-")));
+  fixtures.add(holder);
+  const linked = path.join(holder, "linked");
+  const git = (...args) => execFileSync("git", ["-C", main.root, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { stdio: "ignore" });
+  git("commit", "--allow-empty", "-q", "-m", "init");
+  git("worktree", "add", "-q", "-b", "linked-branch", linked);
+  assert.equal(fs.existsSync(path.join(linked, "docs")), false);
+  const selected = { id: ".", root: linked, stateDir: path.join(linked, ".craftsman") };
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "PENDING" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "IN_PROGRESS", evidence: "claimed" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "MERGED", evidence: "sha1" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "COMPLETE", evidence: "shipped" }, selected);
+
+  assert.equal(buildDigest(selected).plans[0].outcome, "delivered");
 });
