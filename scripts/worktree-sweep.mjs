@@ -156,19 +156,26 @@ export function listWorktrees(root, { cwd = process.cwd() } = {}) {
   });
 }
 
+// A path compared by what it is, not how it is spelled: realpath, or path.resolve when it does not exist (as scope.mjs and
+// repo-exec.mjs do), so a keep entry written through a symlinked root still names git's own spelling of the worktree.
+function canonical(root, p) {
+  const abs = path.resolve(root, p);
+  try { return fs.realpathSync(abs); } catch { return abs; }
+}
+
 // Remove the removable subset of `paths` (or every removable worktree when
 // `all_merged` is set). Never forces past a reason to keep; the branch is
 // deleted only because mergedInto() already proved the base contains it. `keep` lists absolute worktree paths the
 // caller is still building in (ARCH-STATE-23); each is skipped with an in-use reason, never removed, whatever else holds.
 export function sweep(root, { paths = [], all_merged = false, cwd = process.cwd(), keep = [] } = {}) {
   const inventory = listWorktrees(root, { cwd });
-  const wanted = new Set(paths.map((p) => path.resolve(root, p)));
-  const inUse = new Set(keep.map((p) => path.resolve(root, p)));
-  const targets = all_merged ? inventory.filter((e) => e.removable) : inventory.filter((e) => wanted.has(path.resolve(e.path)));
+  const wanted = new Set(paths.map((p) => canonical(root, p)));
+  const inUse = new Set(keep.map((p) => canonical(root, p)));
+  const targets = all_merged ? inventory.filter((e) => e.removable) : inventory.filter((e) => wanted.has(canonical(root, e.path)));
   const removed = [];
   const skipped = [];
   for (const entry of targets) {
-    if (inUse.has(path.resolve(entry.path))) { skipped.push({ path: entry.path, reason: "in use by this session" }); continue; }
+    if (inUse.has(canonical(root, entry.path))) { skipped.push({ path: entry.path, reason: "in use by this session" }); continue; }
     if (!entry.removable) { skipped.push({ path: entry.path, reason: entry.keep_reason || "missing — pruned instead" }); continue; }
     try {
       if (entry.locked) git(root, ["worktree", "unlock", entry.path]);
@@ -190,7 +197,7 @@ export function sweep(root, { paths = [], all_merged = false, cwd = process.cwd(
     }
   }
   for (const p of wanted) {
-    if (!inventory.some((e) => path.resolve(e.path) === p)) skipped.push({ path: p, reason: "not a worktree of this repository" });
+    if (!inventory.some((e) => canonical(root, e.path) === p)) skipped.push({ path: p, reason: "not a worktree of this repository" });
   }
   gitOr(root, ["worktree", "prune"]);
   return { removed, skipped };

@@ -121,7 +121,7 @@ test("repo-exec: prepare refuses an unregistered directory holding other files a
       fs.mkdirSync(path.join(dir, ".craftsman"), { recursive: true });
       fs.writeFileSync(path.join(dir, ".craftsman", "state"), "keep\n");
       fs.writeFileSync(path.join(dir, "notes.txt"), "mine\n");
-      assert.throws(() => prepare(context, { unit: "occupied", slug: "occupied" }, info), (error) => error.message.includes(dir));
+      assert.throws(() => prepare(context, { unit: "occupied", slug: "occupied" }, info), (error) => error.message.includes(dir) && error.message.includes("not a registered worktree"));
       assert.equal(fs.readFileSync(path.join(dir, "notes.txt"), "utf8"), "mine\n");
       assert.equal(fs.readFileSync(path.join(dir, ".craftsman", "state"), "utf8"), "keep\n");
       assert.equal(registered(context.root, dir), false);

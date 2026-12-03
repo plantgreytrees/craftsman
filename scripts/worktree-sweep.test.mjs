@@ -105,6 +105,23 @@ test("worktree-sweep: an explicitly named worktree that must be kept is skipped 
   } finally { cleanup(root); }
 });
 
+test("worktree-sweep: a keep entry written through a symlink to the repo root still keeps its worktree (ARCH-STATE-23)", () => {
+  const root = fixture();
+  const link = `${root}-link`;
+  try {
+    const busy = addWorktree(root, "busy");
+    fs.symlinkSync(root, link);
+    const viaLink = path.join(link, ".worktrees", "busy");
+    const result = sweep(root, { all_merged: true, keep: [viaLink] });
+    assert.deepEqual(result.removed, [], "the symlinked spelling is the same worktree");
+    assert.equal(result.skipped.find((s) => s.path === busy)?.reason, "in use by this session");
+    assert.equal(fs.existsSync(busy), true);
+    const named = sweep(root, { paths: [busy], keep: [viaLink] });
+    assert.deepEqual(named.removed, []);
+    assert.equal(fs.existsSync(busy), true, "keep wins over an explicit path through a symlink too");
+  } finally { fs.rmSync(link, { force: true }); cleanup(root); }
+});
+
 test("worktree-sweep: a worktree listed in keep is left in place with the in-use reason, the rest still sweep (ARCH-STATE-23)", () => {
   const root = fixture();
   try {
