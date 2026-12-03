@@ -177,7 +177,8 @@ units:
     language: JavaScript + Markdown
     security: normal
     scope:
-      read: [scripts/tracker.mjs, scripts/tracker.test.mjs, scripts/lib/land.mjs, commands/auto.md, agents/unit-runner.md, scripts/auto-command.test.mjs]
+      # read list trimmed (scripts/tracker.test.mjs dropped, still in write) to fit ARCH-ENGINE-08 after auto-command.test.mjs and tracker.rules.md grew (plans purge-action, followup-auto-flow-friction); the unit had already shipped.
+      read: [scripts/tracker.mjs, scripts/lib/land.mjs, commands/auto.md, agents/unit-runner.md, scripts/auto-command.test.mjs]
       docs: [docs/architecture/tracker.rules.md, docs/architecture/auto.rules.md, docs/architecture/engine.rules.md]
       write: [scripts/tracker.mjs, scripts/run-manifest.mjs, scripts/tracker.test.mjs, scripts/run-manifest.test.mjs, commands/auto.md, agents/unit-runner.md, scripts/auto-command.test.mjs]  # re-scoped before execution: 10.4 asserts auto.md in auto-command.test.mjs
     arch: [ARCH-TRACKER-01, ARCH-TRACKER-02, ARCH-TRACKER-03, ARCH-TRACKER-04, ARCH-AUTO-01, ARCH-ENGINE-07]

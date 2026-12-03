@@ -4,7 +4,7 @@ governs: ["scripts/repo-exec.mjs", "scripts/lib/network.mjs", "scripts/lib/land.
 human: docs/architecture/landing.md
 source: docs/ideas/autonomous-e2e-loop.md
 verified_at: 60ce59952b766240a538aa01374727151eb515e1
-updated: 2026-11-25
+updated: 2026-12-03
 ---
 # ARCH landing — enforced rules
 
@@ -14,7 +14,7 @@ updated: 2026-11-25
 - **ARCH-LAND-04** [superseded by ARCH-LAND-07]
 - **ARCH-LAND-07** [decided] Only registered projects are touched; submodules come only from gitlinks (mode 160000, `git ls-files -s`) in a registered root's index, plus a refuse-only read of the workspace-root index; never by scanning directories — check: plan-submodules + plan-graph tests — cite: scripts/lib/plan-submodules.mjs:12-48
 - **ARCH-LAND-05** [superseded by ARCH-LAND-23]
-- **ARCH-LAND-06** [decided] Conflicts, ff-only failures, rejected pushes and pr auto-merge errors PARK with a Phase C decision; nothing else stops landing — check: repo-exec errors — cite: scripts/repo-exec.mjs:434-472,782-818
+- **ARCH-LAND-06** [decided] Conflicts, ff-only failures, rejected pushes and pr auto-merge errors PARK with a Phase C decision; nothing else stops landing — check: repo-exec errors — cite: scripts/repo-exec.mjs:434-480,782-818
 - **ARCH-LAND-08** [superseded by ARCH-LAND-18] Units land by repo-exec merge onto their target (base or feature/<plan>-<id>) in plan-graph order; a finished feature lands by repo-exec land-feature (detached temp worktree, base merged in, gate re-run, --no-ff, push; feature lock, then base) — check: repo-exec.test — cite: scripts/repo-exec.mjs:408-472,640-751
 - **ARCH-LAND-09** [decided] A feature branch is pushed at creation, never inferred as base, never swept — check: repo-exec, sweep tests — cite: scripts/repo-exec.mjs:114-116,259-287
 - **ARCH-LAND-10** [decided] Feature landing ships only after a spike shows feature merge, sync, land-feature, a conflict park and a sparing sweep — check: spike evidence — cite: docs/architecture/engine.rules.md:12

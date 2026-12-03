@@ -4,14 +4,14 @@ governs: ["commands/auto.md", "commands/instruction.md", "scripts/orchestrate-sc
 human: docs/architecture/auto.md
 source: docs/ideas/autonomous-e2e-loop.md
 verified_at: 5f6ac09f9030a3bf7bcb3ef36d831e10a807bafa
-updated: 2026-11-26
+updated: 2026-12-03
 ---
 # ARCH auto — enforced rules
 
 - **ARCH-AUTO-01** [superseded by ARCH-AUTO-09]
 - **ARCH-AUTO-02** [decided] /auto MUST NOT default an open decision; only conventional choices default — check: auto.md, reviewer — cite: commands/auto.md:18
 - **ARCH-AUTO-03** [decided] /auto MUST end each run listing remaining rows and prompting to continue — check: auto.md final step — cite: commands/auto.md:35
-- **ARCH-AUTO-04** [decided] The /goal condition keeps instruction.md's evidence clause, adds "parked rows with Phase C asked = met stop", and stays ≤4000 chars (wc -c) — check: instruction.md composition — cite: commands/instruction.md:55-58
+- **ARCH-AUTO-04** [decided] The /goal condition keeps instruction.md's evidence clause, adds "parked rows with Phase C asked = met stop", and stays ≤4000 chars (wc -c) — check: instruction.md composition — cite: commands/instruction.md:40,44,56
 - **ARCH-AUTO-05** [decided] Each Phase B pass gets a fresh /goal turn cap sized from remaining rows by instruction.md's bands — check: auto.md — cite: commands/auto.md:24
 - **ARCH-AUTO-06** [superseded by ARCH-AUTO-10]
 - **ARCH-AUTO-07** [decided] Where the mod can't launch (-p, disableAllHooks, no mod support), /auto prints the paste-ready goal like /instruction — check: auto.md fallback — cite: commands/auto.md:26

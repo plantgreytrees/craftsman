@@ -132,6 +132,11 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [example](./example.md) | unit-3 | — | IN_PROGRESS | claimed | 2026-10-25 |
 | [example](./example.md) | unit-9 (S9) | — | COMPLETE | all 1 acceptance criteria ticked; def456 | 2026-10-25 |
 | [f](./f.md) | u | — | PENDING | — | 2026-10-25 |
+| [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f1-park-scope-collision | workflows/run.js, agents/unit-runner.md, scripts/scope.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
+| [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f2a-prepare-registered | scripts/repo-exec.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
+| [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f2b-sweep-keep | scripts/stop-gate.mjs, scripts/worktree-sweep.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
+| [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f3-release-nonworktree | scripts/scope.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
+| [followup-auto-flow-friction](./followup-auto-flow-friction.md) | g1-goal-superseded | commands/instruction.md | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [investigate-auto-flow-friction](./investigate-auto-flow-friction.md) | c1-goal-template | commands/instruction.md | COMPLETE | all 1 acceptance criteria ticked; merged direct e3739592e74b2f8dc65cbe64ad79f89… | 2026-11-24 |
 | [investigate-auto-flow-friction](./investigate-auto-flow-friction.md) | c2-docguard-text | scripts/pre-guard.mjs | COMPLETE | all 1 acceptance criteria ticked; landed direct to main at 37a28fc7a65c2d69c1a1… | 2026-11-24 |
 | [investigate-auto-flow-friction](./investigate-auto-flow-friction.md) | r1a-stale-binding | scripts/stop-gate.mjs+agents/unit-runner.md | COMPLETE | all 2 acceptance criteria ticked; merged direct bdd9f48418ad0f156fcfc081e7c5674… | 2026-11-24 |
@@ -356,5 +361,10 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | selfprotect-shell-words | scripts/pre-guard.mjs | PENDING | planned from /scrutinise --deep round 2 | 2026-10-21 |
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | state-filter-dedupe | scripts/lib/unpushed.mjs | COMPLETE | all 1 acceptance criteria ticked; commit 5ef1ef9 on feat/scrutinise-fixes-and-s… | 2026-10-21 |
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | stop-loopguard-reports | scripts/stop-gate.mjs | PENDING | planned from /scrutinise --deep round 2 | 2026-10-21 |
+| [scrutinise-followup-auto-flow-friction](./scrutinise-followup-auto-flow-friction.md) | s1-dead-runner-release | scripts/scope.mjs, agents/unit-runner.md | COMPLETE | all 2 acceptance criteria ticked; merged 4bd68ff into main (direct land); both … | 2026-12-03 |
+| [scrutinise-followup-auto-flow-friction](./scrutinise-followup-auto-flow-friction.md) | s2-instruction-restore | commands/instruction.md | COMPLETE | all 1 acceptance criteria ticked; landed direct on main c4e8d8b5335a79c04536c04… | 2026-12-03 |
+| [scrutinise-followup-auto-flow-friction](./scrutinise-followup-auto-flow-friction.md) | s3-sweep-realpath | scripts/worktree-sweep.mjs | COMPLETE | all 1 acceptance criteria ticked; landed direct a8ea2805cbbb191f13a7c47c050fc5e… | 2026-12-03 |
+| [scrutinise-followup-auto-flow-friction](./scrutinise-followup-auto-flow-friction.md) | s4-repoexec-cites | docs/architecture cites | COMPLETE | all 1 acceptance criteria ticked; landed direct on main ca78c13; cites re-point… | 2026-12-03 |
+| [scrutinise-followup-auto-flow-friction](./scrutinise-followup-auto-flow-friction.md) | s5-arch-cites | docs/architecture cites | COMPLETE | all 1 acceptance criteria ticked; direct land of feat/s5-arch-cites; safety-cit… | 2026-12-03 |
 
 <!-- craftsman:ledger:end -->
