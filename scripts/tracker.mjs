@@ -11,7 +11,8 @@ import {
 import { syncRunManifest } from "./run-manifest.mjs";
 import { parseBlockRows, archivedSlugsOf, planSlug, slugKey } from "./lib/ledger-rows.mjs";
 import { BLOCK_BEGIN, BLOCK_END, BLOCK_RE, droppedKeys, generatedBlock } from "./lib/ledger-keys.mjs";
-import { loadIndex } from "./lib/plan-index.mjs";
+import { loadIndex, slugOf } from "./lib/plan-index.mjs";
+import { classifyRow, slugOutcome } from "./lib/plan-outcome.mjs";
 import { writeRollups } from "./lib/tracker-rollup.mjs";
 
 export const STATUSES = ["PENDING", "IN_PROGRESS", "MERGED", "FEATURE_MERGED", "COMPLETE", "BLOCKED", "PARKED", "CANCELLED"];
@@ -308,10 +309,37 @@ export function transition(input, context = projectContext(input.project || ".")
   if (event.status === "MERGED" && event.previous_status !== "MERGED") {
     try { event.acceptance = reconcileAcceptance(context, input); } catch { /* bookkeeping — never fail the transition */ }
   }
+  if (!event.previous_status) warnUnclassified(context, event);
   delete event.previous_status;
   syncQuietly(context);
   manifestQuietly(context, [event.plan]);
   return event;
+}
+
+// A row's first event that ARCH-TRACKER-17 would class unclassified, for a plan whose
+// doc exists, is logged (ARCH-TRACKER-21). A warning only: it never refuses or fails.
+function warnUnclassified(context, event) {
+  try {
+    const root = mainCheckoutRoot(context.root);
+    const slug = slugOf(event.plan);
+    if (!fs.existsSync(path.join(root, "docs", "plans", `${slug}.md`))) return;
+    const planned = new Set(loadIndex(root).get(slug)?.planned ?? []);
+    if (classifyRow(event, planned) === "unclassified") logEvent({ ev: "tracker_row_unclassified", plan: event.plan, unit: event.unit }, context);
+  } catch { /* fail open */ }
+}
+
+// A slug's derived outcome (ARCH-TRACKER-17): a bare slug or a docs/plans path.
+export function outcomeOf(input, context = projectContext(input?.project || ".")) {
+  const slug = slugOf(input?.slug);
+  const index = loadIndex(mainCheckoutRoot(context.root));
+  const rows = currentState(context);
+  if (!slug || (!index.get(slug) && !rows.some((row) => slugOf(row.plan) === slug))) throw new Error(`outcome: unknown slug ${slug}`);
+  const result = slugOutcome(slug, rows, index);
+  logEvent({
+    ev: "run_outcome", slug, outcome: result.outcome, planned_done: result.planned_done, planned_total: result.planned_total,
+    followups_open: result.followups_open, unclassified: result.unclassified.length,
+  }, context);
+  return result;
 }
 
 // The derived .craftsman/runs/<slug>.json (ARCH-TRACKER-01) — bookkeeping,
@@ -638,8 +666,9 @@ if (isMain(import.meta.url)) {
     else if (input.action === "archive") output = archivePlan(input, context);
     else if (input.action === "purge") output = purgePlan(input, context);
     else if (input.action === "lookup") output = lookupArchive(input, context);
+    else if (input.action === "outcome") output = outcomeOf(input, context);
     else if (input.action === "publish") import("./tracker-publish.mjs").then((m) => process.stdout.write(JSON.stringify(m.publishTracker(input, context)) + "\n")).catch((e) => { process.stderr.write(`craftsman: tracker failed: ${e.message}\n`); process.exitCode = 2; });
-    else throw new Error("action must be init, transition, status, list, compact, sync, rollup, archive, purge, lookup, or publish");
+    else throw new Error("action must be init, transition, status, list, compact, sync, rollup, archive, purge, lookup, outcome, or publish");
     if (input.action !== "publish") process.stdout.write(JSON.stringify(output ?? null) + "\n");
     const notice = acceptanceNotice(output?.acceptance);
     if (notice) process.stdout.write(notice + "\n");
