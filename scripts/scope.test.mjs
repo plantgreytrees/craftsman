@@ -401,3 +401,41 @@ test("scope: release by unit keeps another unit's scope and the session scope, a
     assert.deepEqual(live(), ["s1", "s4"]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+// followup-auto-flow-friction S1: a dead runner's worktree is found by unit, so the release output must name it (the runner
+// has no other way to learn where to commit wip:), and a registered worktree that git cannot read is never released silently.
+test("scope: a by-unit release of a dirty worktree names it on stdout, and succeeds after a wip: commit there", () => {
+  const sid = "s1-dead";
+  const { root, trees: [w] } = repoWithWorktrees("s1");
+  const dir = path.join(root, ".craftsman", "sessions", sid);
+  const scopeNames = () => fs.readdirSync(dir).filter((n) => n.startsWith("scope"));
+  const release = () => hook("scope.mjs", root, root, { action: "release", session_id: sid, project: ".", plan: "docs/plans/p.md", unit: "s1" });
+  try {
+    assert.equal(hook("scope.mjs", w, root, manifest(sid, "s1", ["a.txt"], w)).status, 0);
+    fs.writeFileSync(path.join(w, "a.txt"), "x\n");
+    const refused = release();
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.ok(refused.stdout.includes(w), `stdout names the worktree: ${refused.stdout}`);
+    assert.ok(refused.stderr.includes(w) && /uncommitted changes/.test(refused.stderr), refused.stderr);
+    assert.ok(scopeNames().length > 0, "nothing released while dirty");
+    spawnSync("git", ["add", "-A"], { cwd: w });
+    assert.equal(spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "wip: s1"], { cwd: w }).status, 0);
+    const released = release();
+    assert.equal(released.status, 0, released.stderr);
+    assert.ok(released.stdout.includes(w), `stdout names the worktree: ${released.stdout}`);
+    assert.deepEqual(scopeNames(), [], "no scope file is left");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("scope: release of a registered worktree whose .git is missing refuses as unreadable", () => {
+  const sid = "s1-nogit";
+  const { root, trees: [w] } = repoWithWorktrees("s1");
+  try {
+    assert.equal(hook("scope.mjs", w, root, manifest(sid, "s1", ["a.txt"], w)).status, 0);
+    fs.rmSync(path.join(w, ".git"));
+    const result = hook("scope.mjs", root, root, { action: "release", session_id: sid, project: ".", worktree_path: w });
+    assert.equal(result.status, 2, result.stdout);
+    assert.match(result.stderr, /is not a readable git worktree/);
+    assert.ok(fs.readdirSync(path.join(root, ".craftsman", "sessions", sid)).some((n) => n.startsWith("scope")), "scope remains");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
