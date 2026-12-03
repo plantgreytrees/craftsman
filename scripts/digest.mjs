@@ -6,9 +6,12 @@
 import { isMain, loadConfig, projectContext } from "./lib/core.mjs";
 import { writeDashboard } from "./lib/dashboard.mjs";
 import { writeNotes } from "./lib/export-notes.mjs";
+import { loadIndex, slugOf } from "./lib/plan-index.mjs";
+import { slugOutcome } from "./lib/plan-outcome.mjs";
 import { currentState } from "./tracker.mjs";
 
-const DONE_STATUSES = new Set(["COMPLETE", "MERGED"]);
+const DONE_STATUSES = new Set(["COMPLETE"]);
+const SHIPPED_STATUSES = new Set(["MERGED"]);
 const DECISION_STATUSES = new Set(["BLOCKED", "PARKED"]);
 const NEXT_STATUSES = new Set(["PENDING", "IN_PROGRESS", "FEATURE_MERGED"]);
 
@@ -38,13 +41,33 @@ function planPercents(rows) {
   }));
 }
 
+// ARCH-TRACKER-17/18: attach each plan's derived outcome. Fail-open: an index
+// that will not load, or a plan it does not know, keeps the plain percent line.
+function withOutcomes(plans, rows, context) {
+  let index;
+  try {
+    index = loadIndex(context.root);
+  } catch {
+    return plans;
+  }
+  return plans.map((p) => {
+    try {
+      const o = slugOutcome(slugOf(p.plan), rows, index);
+      return { ...p, outcome: o.outcome, followupsOpen: o.followups_open };
+    } catch {
+      return p;
+    }
+  });
+}
+
 export function buildDigest(context = projectContext(".")) {
   const rows = currentState(context);
   const done = rows.filter((r) => DONE_STATUSES.has(r.status)).sort(byRecency).slice(0, 5);
+  const shipped = rows.filter((r) => SHIPPED_STATUSES.has(r.status)).sort(byRecency).slice(0, 5);
   const decisions = rows.filter((r) => DECISION_STATUSES.has(r.status)).sort(byRecency);
   const next = rows.filter((r) => NEXT_STATUSES.has(r.status)).sort(byAge).slice(0, 5);
-  const plans = planPercents(rows).sort((a, b) => a.plan.localeCompare(b.plan));
-  return { done, decisions, next, plans };
+  const plans = withOutcomes(planPercents(rows).sort((a, b) => a.plan.localeCompare(b.plan)), rows, context);
+  return { done, shipped, decisions, next, plans };
 }
 
 function fmtRow(row) {
@@ -52,7 +75,7 @@ function fmtRow(row) {
   return `${row.plan}/${row.unit}${evidence}`;
 }
 
-function render(digest) {
+export function renderDigest(digest) {
   const lines = [];
   if (!digest.plans.length) {
     lines.push("No tracker rows yet. Nothing has gone through /craftsman:plan or /craftsman:orchestrate in this repo.");
@@ -62,11 +85,15 @@ function render(digest) {
   lines.push("% complete (COMPLETE rows / total rows, per plan):");
   for (const p of digest.plans) {
     const merged = p.shippedNotConfirmed ? `, ${p.shippedNotConfirmed} shipped awaiting COMPLETE` : "";
-    lines.push(`  ${p.plan}: ${p.percent}%${merged}`);
+    const outcome = p.outcome ? ` — ${p.outcome}, ${p.followupsOpen} follow-up${p.followupsOpen === 1 ? "" : "s"} open` : "";
+    lines.push(`  ${p.plan}: ${p.percent}%${merged}${outcome}`);
   }
 
   lines.push("\n✅ Done recently:");
-  lines.push(digest.done.length ? digest.done.map((r) => `  - ${fmtRow(r)}`).join("\n") : "  (nothing MERGED/COMPLETE yet)");
+  lines.push(digest.done.length ? digest.done.map((r) => `  - ${fmtRow(r)}`).join("\n") : "  (nothing COMPLETE yet)");
+
+  lines.push("\n📦 Shipped, awaiting COMPLETE:");
+  lines.push(digest.shipped.length ? digest.shipped.map((r) => `  - ${fmtRow(r)}`).join("\n") : "  (none)");
 
   lines.push("\n⚠️ Decisions needed:");
   lines.push(digest.decisions.length ? digest.decisions.map((r) => `  - ${fmtRow(r)}`).join("\n") : "  (none — nothing BLOCKED/PARKED)");
@@ -95,7 +122,7 @@ if (isMain(import.meta.url)) {
     if (args.includes("--html")) {
       process.stdout.write(htmlOutput(projectContext("."), { publish: args.includes("--publish") }).join("\n") + "\n");
     } else {
-      process.stdout.write(render(buildDigest()) + "\n");
+      process.stdout.write(renderDigest(buildDigest()) + "\n");
     }
   } catch (error) {
     process.stderr.write(`craftsman: digest failed: ${error.message}\n`);
