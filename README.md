@@ -224,8 +224,9 @@ Headless runs fall back to a Markdown page and one terminal question.
 its own worktree, and the tracker lives in the main checkout so every session
 sees one board. Stale claims from crashed sessions are recoverable.
 
-**Progress you can read.** `/craftsman:digest` gives done / decisions needed /
-next / % complete per plan. `/craftsman:digest --html` renders a local dashboard, and
+**Progress you can read.** `/craftsman:digest` gives done (COMPLETE only) / shipped,
+awaiting COMPLETE / decisions needed / next, and per plan its % complete and derived outcome
+(`delivered`, `open`, `stopped — needs you` or `not determined`, follow-ups counted apart). `/craftsman:digest --html` renders a local dashboard, and
 the notes export produces an Obsidian/Foam/Quartz folder. `/craftsman:stats`
 shows which gates actually fire, so you can delete the ones that don't earn
 their keep.
@@ -258,7 +259,7 @@ candidate list: `code-reviewer` owns the verdict.
 | `/craftsman:sync-docs` | reconcile docs and tracker with shipped code (`--arch`, `--tracker`, `--all`, `--archive`, `--prune`) |
 | `/craftsman:merge` | land a finished branch or worktree when you say "merge": tests, merge, push, then remove the worktree and the local and remote branch |
 | `/craftsman:fix-tests` | get a red test suite green |
-| `/craftsman:digest` | progress digest: done, decisions needed, next, % complete per plan |
+| `/craftsman:digest` | progress digest: done (COMPLETE), shipped awaiting COMPLETE, decisions needed, next, % complete and outcome per plan |
 | `/craftsman:baseline` | snapshot pre-existing lint issues (run once per repo, again after a tooling change) |
 | `/craftsman:stats` | see which gates actually fire, so you can delete the ones that don't earn their keep |
 | `/craftsman:toggle` | turn the gates on or off for this repo |
