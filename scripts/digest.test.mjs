@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { transition } from "./tracker.mjs";
-import { buildDigest } from "./digest.mjs";
+import { buildDigest, renderDigest } from "./digest.mjs";
 
 const fixtures = new Set();
 function context() {
@@ -42,7 +42,7 @@ test("digest: buckets rows into done, decisions, next, and per-plan percent", ()
 test("digest: empty ledger yields empty buckets, not an error", () => {
   const selected = context();
   const digest = buildDigest(selected);
-  assert.deepEqual(digest, { done: [], decisions: [], next: [], plans: [] });
+  assert.deepEqual(digest, { done: [], shipped: [], decisions: [], next: [], plans: [] });
 });
 
 test("digest: FEATURE_MERGED rows count with the open work, not as complete", () => {
@@ -90,4 +90,49 @@ test("digest --html: export.enabled false prints a one-line notice and writes no
 test("digest.mjs has no network or Artifact call", () => {
   const src = fs.readFileSync(new URL("./digest.mjs", import.meta.url), "utf8");
   assert.ok(!/\bfetch\s*\(|node:(https?|net|tls|dgram)|child_process|\bhttps?:\/\/|Artifact/.test(src));
+});
+
+function writePlanDoc(selected, slug, trackerRows) {
+  fs.mkdirSync(path.join(selected.root, "docs", "plans"), { recursive: true });
+  fs.writeFileSync(path.join(selected.root, "docs", "plans", `${slug}.md`), `---\nslug: ${slug}\ntracker_rows: [${trackerRows.join(", ")}]\n---\n`);
+}
+
+test("digest: a MERGED row is never done and lists under shipped", () => {
+  const selected = context();
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "PENDING" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "IN_PROGRESS", evidence: "claimed" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "MERGED", evidence: "sha1" }, selected);
+
+  const digest = buildDigest(selected);
+  assert.deepEqual(digest.done, []);
+  assert.deepEqual(digest.shipped.map((r) => r.unit), ["unit-1"]);
+  const text = renderDigest(digest);
+  assert.match(text, /📦 Shipped, awaiting COMPLETE:\n {2}- docs\/plans\/a\.md\/unit-1/);
+  assert.match(text, /\(nothing COMPLETE yet\)/);
+});
+
+test("digest: a plan whose only open rows are followup-* shows delivered with the follow-up count", () => {
+  const selected = context();
+  writePlanDoc(selected, "a", ["unit-1"]);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "PENDING" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "IN_PROGRESS", evidence: "claimed" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "MERGED", evidence: "sha1" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "COMPLETE", evidence: "shipped" }, selected);
+  transition({ plan: "docs/plans/a.md", unit: "followup-1", status: "PENDING" }, selected);
+
+  const digest = buildDigest(selected);
+  assert.equal(digest.plans[0].outcome, "delivered");
+  assert.equal(digest.plans[0].followupsOpen, 1);
+  assert.match(renderDigest(digest), /docs\/plans\/a\.md: 50%.* delivered.*1 follow-up/);
+});
+
+test("digest: an unreadable plan index keeps the percent line", () => {
+  const selected = context();
+  fs.mkdirSync(path.join(selected.root, "docs", "plans"), { recursive: true });
+  fs.writeFileSync(path.join(selected.root, "docs", "plans", "a.md"), "---\nslug: a\nlevel: bogus\n---\n");
+  transition({ plan: "docs/plans/a.md", unit: "unit-1", status: "PENDING" }, selected);
+
+  const digest = buildDigest(selected);
+  assert.equal(digest.plans[0].outcome, undefined);
+  assert.match(renderDigest(digest), /docs\/plans\/a\.md: 0%\n/);
 });

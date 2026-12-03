@@ -36,6 +36,8 @@ test("workflow smoke: init creates project surfaces and digest reflects tracker 
   transition({ plan: "docs/plans/release.md", unit: "unit-1", status: "PENDING" }, selected);
   transition({ plan: "docs/plans/release.md", unit: "unit-1", status: "IN_PROGRESS", evidence: "implemented" }, selected);
   transition({ plan: "docs/plans/release.md", unit: "unit-1", status: "MERGED", evidence: "abc123" }, selected);
+  assert.equal(buildDigest(selected).done.length, 0);
+  assert.equal(buildDigest(selected).shipped[0].unit, "unit-1");
   transition({ plan: "docs/plans/release.md", unit: "unit-1", status: "COMPLETE", evidence: "verified" }, selected);
   transition({ plan: "docs/plans/release.md", unit: "unit-2", status: "PENDING" }, selected);
   transition({ plan: "docs/plans/release.md", unit: "unit-2", status: "BLOCKED", evidence: "needs approval" }, selected);
