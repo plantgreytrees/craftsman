@@ -13,6 +13,7 @@ import { afterLand, afterUnitLand, assertMergeAllowed, gateFeature, gatePark, no
 import { findGateCommand } from "./lib/gate-command.mjs";
 import { MAX_ARGV_BYTES, embeddedChangePlaceholder, expandChangePlaceholders, hasChangePlaceholder } from "./lib/changed.mjs";
 import { NeedsNetwork, drainQueue, enqueueDelete, enqueuePush, isUnreachable, networkError, networkMode, readQueue, recordFetch, remote, requireFreshRef, scrub } from "./lib/network.mjs";
+import { worktreeRegistration } from "./lib/worktree-registration.mjs";
 
 function run(root, args, options = {}) {
   try {
@@ -287,16 +288,6 @@ function prepareFeature(context, input, info) {
   return { ...info, worktree_path: worktree, branch, base_ref: baseRef, reattached, ...(pushed ? {} : { network_pending: true }) };
 }
 
-// An existing path is the unit's worktree only when git registers it (ARCH-LAND-13): a plain directory inside the checkout
-// resolves to the main repository and would otherwise pass for one.
-function isRegisteredWorktree(root, worktree) {
-  const real = fs.realpathSync(worktree);
-  return run(root, ["worktree", "list", "--porcelain"]).split("\n").some((line) => {
-    if (!line.startsWith("worktree ")) return false;
-    try { return fs.realpathSync(line.slice(9)) === real; } catch { return false; }
-  });
-}
-
 // An unregistered directory that is empty or holds only `.craftsman/` state is removed so the worktree can be added in its
 // place; any other is an error naming it, never reused and never deleted.
 function clearUnregistered(worktree) {
@@ -315,7 +306,12 @@ function prepare(context, input, info) {
   const branch = input.branch || `feat/${slug}`;
   const baseRef = info.has_remote ? `origin/${info.base_branch}` : info.base_branch;
   fetchBase(context, context.root, input, info);
-  if (fs.existsSync(worktree) && !isRegisteredWorktree(context.root, worktree)) clearUnregistered(worktree);
+  // An existing path is the unit's worktree only when git registers it (ARCH-LAND-13): a plain directory inside the checkout
+  // resolves to the main repository and would otherwise pass for one. A registered path git marks prunable (its directory was
+  // deleted outside git and recreated) is cleared like an unregistered one, then pruned so `git worktree add` may place it.
+  const registration = fs.existsSync(worktree) ? worktreeRegistration(context.root, worktree) : "none";
+  if (registration !== "registered" && fs.existsSync(worktree)) clearUnregistered(worktree);
+  if (registration === "prunable") run(context.root, ["worktree", "prune"]);
   if (fs.existsSync(worktree)) {
     if (!sameRepository(worktree, context.root)) throw new Error(`worktree belongs to another repository: ${worktree}`);
     const current = run(worktree, ["branch", "--show-current"], { allowFailure: true });
