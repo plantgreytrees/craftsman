@@ -429,6 +429,7 @@ test("wiring: the unit-runner protocol and the engine use the same scope activat
   assert.doesNotMatch(land2, /wip:|cleanup/, "land step 2 is the release call only");
   const features = read("commands/_features.md");
   assert.match(features, /`S scope` release `\{action:"release", session_id, project, plan, unit, worktree_path\}` \(no path: by unit[;)]/, "_features.md release call carries plan, unit and the by-unit fallback");
+  assert.match(features, /\(no path: by unit; refused naming a worktree: commit `wip:` there, release again\)/, "_features.md release call recovers a by-unit refusal as park step 2 does");
   // the engine feeds every stopping role the worktree_path and, through the common brief, plan and unit
   assert.match(engine, /`plan: \$\{args\.plan\}`/);
   assert.match(engine, /`unit: \$\{u\.unit\}`/);
