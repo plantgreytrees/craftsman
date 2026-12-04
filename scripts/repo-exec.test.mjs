@@ -111,6 +111,25 @@ test("repo-exec: prepare replaces a directory holding only .craftsman state with
   } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
 });
 
+test("repo-exec: prepare replaces a registered worktree deleted outside git and recreated holding only .craftsman", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const first = prepare(context, { unit: "regrown", slug: "regrown" }, info);
+      fs.rmSync(first.worktree_path, { recursive: true, force: true });
+      fs.mkdirSync(path.join(first.worktree_path, ".craftsman", "sessions", "x"), { recursive: true });
+      const prepared = prepare(context, { unit: "regrown", slug: "regrown" }, info);
+      assert.equal(prepared.reattached, false);
+      assert.equal(prepared.branch, "feat/regrown");
+      assert.equal(registered(context.root, prepared.worktree_path), true);
+      assert.equal(git(prepared.worktree_path, ["branch", "--show-current"]), "feat/regrown");
+      assert.equal(fs.existsSync(path.join(prepared.worktree_path, "README.md")), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
 test("repo-exec: prepare refuses an unregistered directory holding other files and leaves it untouched", () => {
   const data = fixture();
   try {
