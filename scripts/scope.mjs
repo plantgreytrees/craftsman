@@ -10,6 +10,7 @@ import {
 import { checkScope, loadRules, DEFAULT_DIR } from "./arch-check.mjs";
 import { namesSelfScoped, realEntries } from "./lib/self-protect.mjs";
 import { sameRepository } from "./lib/same-repository.mjs";
+import { worktreeRegistration } from "./lib/worktree-registration.mjs";
 
 export function normalizeScope(value) {
   if (!value || typeof value !== "object") throw new Error("scope must be a JSON object");
@@ -221,8 +222,7 @@ function refuseDirtyWorktree(input) {
     const top = execFileSync("git", ["-C", w, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (fs.realpathSync(top) !== fs.realpathSync(w)) {
       // Only a plain directory is let through: one git registers as a worktree whose .git is gone stays unreadable.
-      const listed = execFileSync("git", ["-C", top, "worktree", "list", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-      if (!listed.split("\n").some((l) => l.startsWith("worktree ") && fs.existsSync(l.slice(9)) && fs.realpathSync(l.slice(9)) === fs.realpathSync(w))) return;
+      if (worktreeRegistration(top, w) === "none") return;
       throw new Error("not a readable git worktree");
     }
     dirty = execFileSync("git", ["-C", w, "status", "--porcelain"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();

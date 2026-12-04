@@ -765,10 +765,29 @@ test("stop-gate: with work in flight the sweep keeps the session's ledger worktr
     assert.equal(spawnSync("git", ["rev-parse", "--verify", "--quiet", mine.branch], { cwd: dir }).status, 0, "branch kept too");
     assert.equal(fs.existsSync(theirs.worktree), false, "another session's merged worktree is still swept");
     assert.ok(running.events.some((e) => e.ev === "stop-worktree-kept" && e.worktrees.includes(mine.worktree)), "kept paths are logged");
+    assert.deepEqual(running.events.filter((e) => e.ev === "stop-worktree-kept").map((e) => e.worktrees), [[mine.worktree]], "names exactly the kept worktree");
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(sessionDir, "worktrees.json"), "utf8")), [mine.worktree], "still in the ledger");
     const settled = await runStopGate(dir, sid, { background_tasks: [{ id: "w1", type: "local_workflow", status: "completed" }] });
     assert.equal(fs.existsSync(mine.worktree), false, "nothing in flight: swept exactly as before");
     assert.ok(settled.events.some((e) => e.ev === "stop-worktree-swept"));
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("stop-gate: stop-worktree-kept names only worktrees the sweep skipped as in use, never a ledger entry it did not consider (ARCH-STATE-23)", async () => {
+  const dir = makeFixture({ security: { enabled: false }, stopGate: { requireAcceptanceCriteria: false } });
+  pushBase(dir);
+  try {
+    const sid = "inflight-kept-log-session";
+    const ghost = path.join(dir, ".worktrees", "never-created"); // in the ledger, not a worktree git lists
+    const sessionDir = path.join(dir, ".git", ".craftsman", "sessions", sid);
+    fs.mkdirSync(sessionDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionDir, "worktrees.json"), JSON.stringify([ghost]));
+    const running = await runStopGate(dir, sid, { background_tasks: RUNNING });
+    assert.doesNotMatch(running.stdout, /"decision":"block"/);
+    assert.deepEqual(running.events.filter((e) => e.ev === "stop-worktree-kept"), [], "nothing was kept, so nothing is logged");
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(sessionDir, "worktrees.json"), "utf8")), [ghost], "ledger untouched");
   } finally {
     cleanup(dir);
   }

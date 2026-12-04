@@ -56,7 +56,9 @@ try {
   // In flight, this session's own worktrees are in use, not left over (ARCH-STATE-23): a fresh branch equals base.
   const keep = inFlight.length ? readSessionWorktrees(input, context) : [];
   const swept = sweep(context.root, { all_merged: true, keep });
-  if (keep.length) logEvent({ ev: "stop-worktree-kept", sid, worktrees: keep }, context);
+  // Name only what the sweep skipped as in use: a ledger entry it never considered was not kept by anything.
+  const kept = swept.skipped.filter((entry) => entry.reason === "in use by this session").map((entry) => entry.path);
+  if (kept.length) logEvent({ ev: "stop-worktree-kept", sid, worktrees: kept }, context);
   for (const entry of swept.removed) forgetSessionWorktree(input, entry.path, context);
   if (swept.removed.length) logEvent({ ev: "stop-worktree-swept", sid, worktrees: swept.removed.map((e) => e.path) }, context);
 } catch { /* not a git repo or git absent — nothing to sweep */ }
