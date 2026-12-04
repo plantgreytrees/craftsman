@@ -221,7 +221,8 @@ function refuseDirtyWorktree(input) {
     // A directory that is not itself a worktree root (a plain dir inside the main checkout) must not read its parent's status.
     const top = execFileSync("git", ["-C", w, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (fs.realpathSync(top) !== fs.realpathSync(w)) {
-      // Only a plain directory is let through: one git registers as a worktree whose .git is gone stays unreadable.
+      // Only a plain directory is let through: one git registers (as a worktree whose .git is gone, or in a listing it will not
+      // give) stays unreadable, so a failed `git worktree list` never releases.
       if (worktreeRegistration(top, w) === "none") return;
       throw new Error("not a readable git worktree");
     }

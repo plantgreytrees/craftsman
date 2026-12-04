@@ -43,9 +43,9 @@ test("normalizeScope: binds the project root to an explicit worktree", () => {
 // ARCH-STATE-03: inside an agent the session id is the root session's, so a
 // unit's scope is keyed by its worktree — two units, two independent scopes.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-function hook(script, cwd, root, input) {
+function hook(script, cwd, root, input, extraEnv = {}) {
   return spawnSync(process.execPath, [path.join(HERE, script)], {
-    cwd, input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    cwd, input: JSON.stringify(input), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...extraEnv },
   });
 }
 function repoWithWorktrees(...names) {
@@ -438,4 +438,22 @@ test("scope: release of a registered worktree whose .git is missing refuses as u
     assert.match(result.stderr, /is not a readable git worktree/);
     assert.ok(fs.readdirSync(path.join(root, ".craftsman", "sessions", sid)).some((n) => n.startsWith("scope")), "scope remains");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+// A git that answers everything but `worktree list` (which it fails): the registration of a path is then unknown, never none.
+test("scope: a by-unit release whose worktree list cannot be read exits 2 as not a readable git worktree, and keeps the scope", () => {
+  const sid = "s1-unlistable";
+  const { root, trees: [w] } = repoWithWorktrees("s1");
+  const shims = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-git-shim-"));
+  try {
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const shim = path.join(shims, "git");
+    fs.writeFileSync(shim, `#!/bin/sh\nfor a in "$@"; do [ "$a" = list ] && exit 128; done\nexec ${JSON.stringify(real)} "$@"\n`, { mode: 0o755 });
+    assert.equal(hook("scope.mjs", w, root, manifest(sid, "s1", ["a.txt"], w)).status, 0);
+    fs.rmSync(path.join(w, ".git"));
+    const result = hook("scope.mjs", root, root, { action: "release", session_id: sid, project: ".", plan: "docs/plans/p.md", unit: "s1" }, { PATH: `${shims}${path.delimiter}${process.env.PATH}` });
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stderr, /is not a readable git worktree/);
+    assert.ok(fs.readdirSync(path.join(root, ".craftsman", "sessions", sid)).some((n) => n.startsWith("scope")), "scope remains");
+  } finally { fs.rmSync(shims, { recursive: true, force: true }); fs.rmSync(root, { recursive: true, force: true }); }
 });
