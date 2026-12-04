@@ -271,10 +271,7 @@ function prepareFeature(context, input, info) {
   if (info.has_remote) planGate(anchored, input, info, planSlug);
   let reattached = false;
   let pushed = true;
-  // Same guard as `prepare` (ARCH-LAND-13): an existing path is the feature worktree only when git registers it.
-  const registration = fs.existsSync(worktree) ? worktreeRegistration(main, worktree) : "none";
-  if (registration !== "registered" && fs.existsSync(worktree)) clearUnregistered(worktree);
-  if (registration === "prunable") run(main, ["worktree", "prune"]);
+  reclaimPath(main, worktree);
   if (fs.existsSync(worktree)) {
     if (!sameRepository(worktree, main)) throw new Error(`worktree belongs to another repository: ${worktree}`);
     const current = run(worktree, ["branch", "--show-current"], { allowFailure: true });
@@ -292,14 +289,27 @@ function prepareFeature(context, input, info) {
   return { ...info, worktree_path: worktree, branch, base_ref: baseRef, reattached, ...(pushed ? {} : { network_pending: true }) };
 }
 
-// An unregistered directory that is empty or holds only `.craftsman/` state is removed so the worktree can be added in its
-// place; any other is an error naming it, never reused and never deleted.
-function clearUnregistered(worktree) {
+// Makes `worktree` free for `git worktree add` unless git registers it live (ARCH-LAND-13). An existing path is the unit's
+// worktree only when git registers it: a plain directory inside the checkout resolves to the main repository and would
+// otherwise pass for one. Git is asked whether or not the path exists, because a worktree deleted outside git leaves a
+// prunable entry that makes `worktree add` refuse the path. "unknown" (git's list unreadable) clears nothing.
+function reclaimPath(root, worktree) {
+  const registration = worktreeRegistration(root, worktree);
+  if (registration === "unknown") throw new Error(`cannot read git's worktree list, so ${worktree} is left as it is: retry once git answers`);
+  if (registration === "registered") return;
+  if (fs.existsSync(worktree)) clearUnregistered(worktree, registration);
+  if (registration === "prunable") run(root, ["worktree", "prune"]);
+}
+
+// An unregistered or prunable directory that is empty or holds only `.craftsman/` state is removed so the worktree can be added in
+// its place; any other is an error naming it, never reused and never deleted.
+function clearUnregistered(worktree, registration) {
   const stat = fs.lstatSync(worktree);
   const entries = stat.isDirectory() ? fs.readdirSync(worktree) : null;
   const stateOnly = entries && entries.every((name) => name === ".craftsman" && fs.lstatSync(path.join(worktree, name)).isDirectory());
-  if (!stateOnly) throw new Error(`path exists but is not a registered worktree: ${worktree}`);
-  fs.rmSync(worktree, { recursive: true });
+  if (stateOnly) return fs.rmSync(worktree, { recursive: true });
+  if (registration === "prunable") throw new Error(`${worktree} is registered but prunable (its .git is gone): move its files out, then \`git worktree prune\``);
+  throw new Error(`path exists but is not a registered worktree: ${worktree}`);
 }
 
 function prepare(context, input, info) {
@@ -310,12 +320,7 @@ function prepare(context, input, info) {
   const branch = input.branch || `feat/${slug}`;
   const baseRef = info.has_remote ? `origin/${info.base_branch}` : info.base_branch;
   fetchBase(context, context.root, input, info);
-  // An existing path is the unit's worktree only when git registers it (ARCH-LAND-13): a plain directory inside the checkout
-  // resolves to the main repository and would otherwise pass for one. A registered path git marks prunable (its directory was
-  // deleted outside git and recreated) is cleared like an unregistered one, then pruned so `git worktree add` may place it.
-  const registration = fs.existsSync(worktree) ? worktreeRegistration(context.root, worktree) : "none";
-  if (registration !== "registered" && fs.existsSync(worktree)) clearUnregistered(worktree);
-  if (registration === "prunable") run(context.root, ["worktree", "prune"]);
+  reclaimPath(context.root, worktree);
   if (fs.existsSync(worktree)) {
     if (!sameRepository(worktree, context.root)) throw new Error(`worktree belongs to another repository: ${worktree}`);
     const current = run(worktree, ["branch", "--show-current"], { allowFailure: true });
