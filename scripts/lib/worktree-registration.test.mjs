@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { worktreeRegistration } from "./worktree-registration.mjs";
+import * as registration from "./worktree-registration.mjs";
+
+const { worktreeRegistration } = registration;
 
 function git(root, args) {
   const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
@@ -70,10 +72,30 @@ test("worktreeRegistration: a nonexistent path is none", () => {
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test("worktreeRegistration: a git failure is none", () => {
+test("worktreeRegistration: a git failure is unknown, not none", () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-registration-"));
   try {
-    assert.equal(worktreeRegistration(path.join(base, "not-a-repo"), path.join(base, "wt")), "none");
+    assert.equal(worktreeRegistration(path.join(base, "not-a-repo"), path.join(base, "wt")), "unknown");
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test("worktreeRegistration: a missing argument is none", () => {
+  assert.equal(worktreeRegistration("", "/tmp/wt"), "none");
+  assert.equal(worktreeRegistration("/tmp", ""), "none");
+});
+
+// A git before about 2.31 prints no prunable line, so the listing alone cannot say the worktree's gitdir link is dead.
+test("registrationIn: a listed path whose directory has no .git is prunable with or without a prunable line", () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-registration-"));
+  try {
+    const w = path.join(base, "wt");
+    fs.mkdirSync(w);
+    const list = (extra) => `worktree ${path.join(base, "main")}\nHEAD aaaa\nbranch refs/heads/main\n\nworktree ${w}\nHEAD bbbb\nbranch refs/heads/b1\n${extra}`;
+    assert.equal(registration.registrationIn(list(""), w), "prunable", "no prunable line");
+    assert.equal(registration.registrationIn(list("prunable gitdir file points to non-existent location\n"), w), "prunable", "with the prunable line");
+    fs.writeFileSync(path.join(w, ".git"), "gitdir: x\n");
+    assert.equal(registration.registrationIn(list(""), w), "registered", "a .git entry present");
+    assert.equal(registration.registrationIn(list(""), path.join(base, "other")), "none", "not listed");
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
