@@ -4,7 +4,7 @@ governs: ["scripts/lib/core.mjs", "scripts/state-write.mjs", "scripts/scope.mjs"
 human: docs/architecture/state.md
 source: docs/ideas/autonomous-e2e-loop.md
 verified_at: d71461fbe2c53af0a6afb0e4c0078d346fd239e2
-updated: 2026-11-25
+updated: 2026-12-05
 ---
 # ARCH state — enforced rules
 
