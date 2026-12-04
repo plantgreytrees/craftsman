@@ -148,6 +148,43 @@ test("repo-exec: prepare refuses an unregistered directory holding other files a
   } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
 });
 
+test("repo-exec: prepare refuses a .craftsman symlink to an outside directory and leaves the outside files intact", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const dir = path.join(context.root, ".worktrees", "state-link");
+      const outside = path.join(data.workspace, "outside-state");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(outside, { recursive: true });
+      fs.writeFileSync(path.join(outside, "precious.txt"), "keep\n");
+      fs.symlinkSync(outside, path.join(dir, ".craftsman"));
+      assert.throws(() => prepare(context, { unit: "state-link", slug: "state-link" }, info), (error) => error.message.includes(dir) && error.message.includes("not a registered worktree"));
+      assert.equal(fs.readFileSync(path.join(outside, "precious.txt"), "utf8"), "keep\n");
+      assert.equal(fs.lstatSync(path.join(dir, ".craftsman")).isSymbolicLink(), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: prepare refuses a worktree path that is a symlink to an unregistered empty directory and leaves the target", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const dir = path.join(context.root, ".worktrees", "path-link");
+      const target = path.join(context.root, ".worktrees", "empty-target");
+      fs.mkdirSync(path.dirname(dir), { recursive: true });
+      fs.mkdirSync(target, { recursive: true });
+      fs.symlinkSync(target, dir);
+      assert.throws(() => prepare(context, { unit: "path-link", slug: "path-link" }, info), (error) => error.message.includes(dir) && error.message.includes("not a registered worktree"));
+      assert.equal(fs.lstatSync(dir).isSymbolicLink(), true);
+      assert.equal(fs.statSync(target).isDirectory(), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
 test("repo-exec: prepare still reattaches a registered worktree on the right branch", () => {
   const data = fixture();
   try {
@@ -813,6 +850,39 @@ test("repo-exec: feature prepare anchors at the main checkout, pushes the branch
     const second = prepare(context, { ...input, unit: "u2" }, info);
     assert.equal(second.reattached, true);
     assert.equal(second.worktree_path, first.worktree_path);
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: feature prepare clears an unregistered directory holding only .craftsman and creates the worktree", () => {
+  const data = featureFixture();
+  try {
+    const context = { id: ".", root: data.root, stateDir: path.join(data.root, ".craftsman") };
+    const info = inspectRepo(context);
+    const dir = path.join(data.root, ".worktrees", "plan-a-f1");
+    fs.mkdirSync(path.join(dir, ".craftsman", "sessions", "x"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".craftsman", "sessions", "x", "secrets-scanned"), "1\n");
+    const prepared = prepare(context, { plan: "docs/plans/plan-a.md", feature: "f1", unit: "u1" }, info);
+    assert.equal(prepared.reattached, false);
+    assert.equal(prepared.branch, "feature/plan-a-f1");
+    assert.equal(registered(data.root, dir), true);
+    assert.equal(git(dir, ["branch", "--show-current"]), "feature/plan-a-f1");
+    assert.equal(fs.existsSync(path.join(dir, "README.md")), true);
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: feature prepare refuses an unregistered directory holding other files and leaves it untouched", () => {
+  const data = featureFixture();
+  try {
+    const context = { id: ".", root: data.root, stateDir: path.join(data.root, ".craftsman") };
+    const info = inspectRepo(context);
+    const dir = path.join(data.root, ".worktrees", "plan-a-f1");
+    fs.mkdirSync(path.join(dir, ".craftsman"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".craftsman", "state"), "keep\n");
+    fs.writeFileSync(path.join(dir, "notes.txt"), "mine\n");
+    assert.throws(() => prepare(context, { plan: "docs/plans/plan-a.md", feature: "f1", unit: "u1" }, info), (error) => error.message.includes(dir) && error.message.includes("not a registered worktree"));
+    assert.equal(fs.readFileSync(path.join(dir, "notes.txt"), "utf8"), "mine\n");
+    assert.equal(fs.readFileSync(path.join(dir, ".craftsman", "state"), "utf8"), "keep\n");
+    assert.equal(registered(data.root, dir), false);
   } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
 });
 
