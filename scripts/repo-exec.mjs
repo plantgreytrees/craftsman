@@ -271,6 +271,10 @@ function prepareFeature(context, input, info) {
   if (info.has_remote) planGate(anchored, input, info, planSlug);
   let reattached = false;
   let pushed = true;
+  // Same guard as `prepare` (ARCH-LAND-13): an existing path is the feature worktree only when git registers it.
+  const registration = fs.existsSync(worktree) ? worktreeRegistration(main, worktree) : "none";
+  if (registration !== "registered" && fs.existsSync(worktree)) clearUnregistered(worktree);
+  if (registration === "prunable") run(main, ["worktree", "prune"]);
   if (fs.existsSync(worktree)) {
     if (!sameRepository(worktree, main)) throw new Error(`worktree belongs to another repository: ${worktree}`);
     const current = run(worktree, ["branch", "--show-current"], { allowFailure: true });
