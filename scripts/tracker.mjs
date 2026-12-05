@@ -645,7 +645,9 @@ export function archivePlan(input, context = projectContext(".")) {
   return { plan: input.plan, archived, archive: archivePath(context) };
 }
 
-// True when any session directory (the context's and the default one autoActive reads) holds an active /auto marker.
+// True when any session named under the context's or the default sessions dir has an active /auto
+// marker. The names come from both roots, but autoActive reads each marker only from STATE_DIR
+// (autoMarkerFile in lib/core.mjs), so only a marker under STATE_DIR counts.
 function anySessionAutoActive(context) {
   const roots = new Set([path.dirname(sessionDir("x", context)), path.dirname(sessionDir("x"))]);
   for (const root of roots) {
@@ -665,7 +667,8 @@ export function purgePlan(input, context = projectContext(".")) {
   if (input.autonomous === true) throw new Error("purge refused: autonomous callers may not purge; the owner runs it");
   // Fail closed: with no session_id sidOf reads the shared id, which says nothing about the
   // other sessions, so any session's active /auto marker refuses. A given id keeps its own check.
-  const bare = typeof input.session_id !== "string" ? input.session_id == null || input.session_id === "" : !input.session_id.trim();
+  // A non-string session_id (false, 0, {}, null) is absent too, never a given id.
+  const bare = typeof input.session_id !== "string" || !input.session_id.trim();
   if (bare) {
     if (anySessionAutoActive(context)) throw new Error("purge refused: no session_id and a /craftsman:auto run is active");
   } else if (autoActive(sidOf(input), context)) throw new Error("purge refused: a /craftsman:auto run is active for this session");
