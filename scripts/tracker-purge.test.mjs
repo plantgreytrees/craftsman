@@ -174,7 +174,7 @@ test("a purge excuses only its plan's committed keys; a purge without plan excus
 // shared id, so any session's /auto marker refuses; a given session_id keeps its own scope.
 test("purge with no session_id is refused while another session's /auto marker is active", () => {
   const root = seeded();
-  for (const session_id of [undefined, "", "   "]) {
+  for (const session_id of [undefined, "", "   ", false, 0, {}]) {
     refusalLeavesLedger(root, () => assertRefused(root, purge(root, input({ session_id }), null, [[OTHER, GONE]]), /no session_id and a \/craftsman:auto run is active/));
   }
   assert.ok(fs.existsSync(path.join(root, ".craftsman", "sessions", OTHER, "auto-active")), "the marker landed in the fixture");
