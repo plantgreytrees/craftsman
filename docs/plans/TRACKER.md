@@ -137,6 +137,8 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f2b-sweep-keep | scripts/stop-gate.mjs, scripts/worktree-sweep.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f3-release-nonworktree | scripts/scope.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | g1-goal-superseded | commands/instruction.md | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
+| [gone](./gone.md) | a | — | PENDING | — | 2026-11-26 |
+| [gone](./gone.md) | b | — | PENDING | — | 2026-11-26 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w1-registration-helper | scripts/lib/worktree-registration.mjs, scripts/repo-exec.mjs, scripts/scope.mjs | COMPLETE | all 1 acceptance criteria ticked; landed direct on main at 0668561a24d902440138… | 2026-12-04 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w2-prepare-feature | scripts/repo-exec.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 15ddbd8 direct to main; tests green; a… | 2026-12-04 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w3-kept-log | scripts/stop-gate.mjs | COMPLETE | all 1 acceptance criteria ticked; direct land to main, merge e1e1e35 (impl 97e9… | 2026-12-04 |
@@ -162,6 +164,7 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | preguard-sed | scripts/pre-guard.mjs: sed/perl writers only with -i, from command words | COMPLETE | all 2 acceptance criteria ticked; merged direct bc51891bec2bb42a5516203b2fe4fbb… | 2026-10-27 |
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | sandbox-ask-policy | scripts/lib/settings-merge.mjs: sandbox block without the recursive-delete asks (ARCH-SAFETY-12) | COMPLETE | all 1 acceptance criteria ticked; merged to main 2da7e48; acceptance node --tes… | 2026-10-27 |
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | scope-shell-sid | follow-up: scope.mjs run from a shell command without a session id writes sessions/shared, not the caller's session | PENDING | — | 2026-10-27 |
+| [keep](./keep.md) | c | — | PENDING | — | 2026-11-26 |
 | [live](./live.md) | a | — | PENDING | — | 2026-10-25 |
 | [other](./other.md) | zeta | — | PENDING | — | 2026-10-25 |
 | [plugin-behaviour-evals](./plugin-behaviour-evals.md) | eval-run | CHANGELOG (one suite run) | COMPLETE | all 2 acceptance criteria ticked; merged (ce83768). One suite run, exit 1 (case… | 2026-11-24 |
