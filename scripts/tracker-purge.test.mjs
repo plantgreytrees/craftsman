@@ -206,6 +206,20 @@ test("a purge removes the purged plan's run manifest and leaves other plans' man
   assert.equal(fs.readFileSync(path.join(runs, "keep.json"), "utf8"), "{\"kept\":true}\n", "another plan's manifest stays");
 });
 
+test("a purge whose run manifest cannot be removed still succeeds", () => {
+  const root = seeded();
+  const blocked = path.join(root, ".craftsman", "runs", "gone.json");
+  fs.rmSync(blocked, { force: true }); // seeding may have synced a manifest file there
+  fs.mkdirSync(blocked, { recursive: true });
+  fs.writeFileSync(path.join(blocked, "inner"), "x\n");
+  const result = purge(root, input());
+  assert.deepEqual(result.ok?.purged?.slice().sort(), ["a", "b"], JSON.stringify(result));
+  assert.equal(ledgerText(root).includes("gone.md"), false, "the plan's rows are gone");
+  const events = fs.readFileSync(path.join(root, ".craftsman", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  assert.equal(events.filter((e) => e.ev === "tracker_purged").length, 1, "tracker_purged is logged");
+  assert.ok(fs.existsSync(path.join(blocked, "inner")), "the unremovable manifest is left alone");
+});
+
 test("a purge of a refused plan leaves its run manifest", () => {
   const root = seeded();
   const runs = path.join(root, ".craftsman", "runs");
