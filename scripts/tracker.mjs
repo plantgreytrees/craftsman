@@ -373,6 +373,7 @@ function manifestQuietly(context, plans, index) {
 
 function writeTransition(input, context) {
   validateIdentity(input);
+  if (input.origin !== undefined && input.origin !== "plan" && input.origin !== "follow-up") throw new Error('origin must be "plan" or "follow-up"');
   const file = ledgerPath(context);
   return withLock(file, () => {
     const state = currentState(context);
@@ -405,6 +406,8 @@ function writeTransition(input, context) {
       // Optional feature grouping (ARCH-TRACKER-07): absent unless given, carried forward.
       ...(input.feature || previous?.feature ? { feature: input.feature || previous.feature } : {}),
       ...(input.feature_branch || previous?.feature_branch ? { feature_branch: input.feature_branch || previous.feature_branch } : {}),
+      // Optional classification (ARCH-TRACKER-17): validated above, absent unless given, carried forward.
+      ...(input.origin || previous?.origin ? { origin: input.origin || previous.origin } : {}),
     };
     fs.appendFileSync(file, JSON.stringify(event) + "\n", "utf8");
     logEvent({ ev: "tracker_transition", key, from: previous?.status || null, to: status, unit: input.unit }, context);

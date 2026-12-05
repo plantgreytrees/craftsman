@@ -153,3 +153,55 @@ test("outcome CLI: a slug with rows but no plan doc reports as a family of one",
   assert.equal(out.outcome, "not determined");
   assert.equal(logged(root, "run_outcome").length, 1);
 });
+
+// transition's optional origin (ARCH-TRACKER-17, ARCH-TRACKER-02): it wins over prefix and membership.
+const kidWith = (root, ...ids) => doc(root, "kid", `level: feature\nparent: fam\nunits:\n${["k1", "k2", ...ids].map((id) => `  - id: ${id}`).join("\n")}`);
+const outcomeOfFam = (root) => {
+  const done = cli(root, { action: "outcome", project: ".", slug: "fam" });
+  assert.equal(done.status, 0, done.stderr);
+  return JSON.parse(done.stdout.split("\n")[0]);
+};
+
+test("origin follow-up on a planned-id unit counts as a follow-up in outcome", () => {
+  const root = family();
+  kidWith(root, "k3");
+  transition({ plan: plan("kid"), unit: "k3", status: "PENDING", origin: "follow-up" }, ctxOf(root));
+  const out = outcomeOfFam(root);
+  assert.equal(out.outcome, "delivered");
+  assert.equal(out.planned_total, 2);
+  assert.equal(out.followups_open, 2);
+  assert.equal(logged(root, "tracker_row_unclassified").length, 0);
+});
+
+test("origin plan on a followup- named unit counts as planned in outcome", () => {
+  const root = family();
+  transition({ plan: plan("kid"), unit: "followup-x", status: "PENDING", origin: "plan" }, ctxOf(root));
+  const out = outcomeOfFam(root);
+  assert.equal(out.outcome, "open");
+  assert.equal(out.planned_total, 3);
+  assert.equal(out.planned_done, 2);
+  assert.equal(out.followups_open, 1);
+});
+
+test("an invalid origin is refused and the ledger is unchanged", () => {
+  const root = family();
+  const context = ctxOf(root);
+  const before = fs.readFileSync(ledgerPath(context), "utf8");
+  for (const bad of ["planned", "", null, 1, "Plan"]) {
+    assert.throws(() => transition({ plan: plan("kid"), unit: "k9", status: "PENDING", origin: bad }, context), /origin must be "plan" or "follow-up"/);
+  }
+  assert.equal(fs.readFileSync(ledgerPath(context), "utf8"), before);
+});
+
+test("origin survives a later transition that omits it, and an absent origin adds no field", () => {
+  const root = family();
+  const context = ctxOf(root);
+  transition({ plan: plan("kid"), unit: "followup-y", status: "PENDING", origin: "plan" }, context);
+  const next = transition({ plan: plan("kid"), unit: "followup-y", status: "IN_PROGRESS", evidence: "go" }, context);
+  assert.equal(next.origin, "plan");
+  assert.equal(currentState(context).find((r) => r.unit === "followup-y").origin, "plan");
+  const plain = transition({ plan: plan("kid"), unit: "plain", status: "PENDING" }, context);
+  assert.equal("origin" in plain, false);
+  const flipped = transition({ plan: plan("kid"), unit: "followup-y", status: "BLOCKED", evidence: "x", origin: "follow-up" }, context);
+  assert.equal(flipped.origin, "follow-up");
+});
