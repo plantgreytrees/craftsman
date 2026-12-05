@@ -684,7 +684,7 @@ export function purgePlan(input, context = projectContext(".")) {
     const kept = events.filter((event) => event.plan !== input.plan);
     atomicWrite(file, kept.length ? kept.map((e) => JSON.stringify(e)).join("\n") + "\n" : "");
     // The derived run manifest goes with its rows; another plan's manifest is untouched.
-    fs.rmSync(manifestPath(context, input.plan), { force: true });
+    try { fs.rmSync(manifestPath(context, input.plan), { force: true }); } catch { /* derived; the next sync regenerates or ignores it */ }
     return rows.map((row) => row.unit);
   });
   logEvent({ ev: "tracker_purged", plan: input.plan, units: units.length, reason: input.reason.trim() }, context);
