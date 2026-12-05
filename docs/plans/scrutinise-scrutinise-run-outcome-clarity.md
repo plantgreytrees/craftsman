@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: scrutinise-run-outcome-clarity
 classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
-tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -34,6 +34,19 @@ units:
       write: [scripts/tracker.mjs, scripts/tracker-outcome.test.mjs]
     arch: [ARCH-TRACKER-04, ARCH-TRACKER-17]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 2
+    scope_id: r2-origin-auto-active
+    project: .
+    depends_on: [r1-origin-autonomous]
+    module: tracker.mjs transition refuses an origin set or change while an /auto run is active
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/tracker-outcome.test.mjs, scripts/tracker-purge.test.mjs]   # tracker.mjs: read 70-90, 374-420 (writeTransition) and 650-680 (anySessionAutoActive, purge guard) only; core.mjs: grep -n "function autoActive\|function sidOf\|autoMarkerFile" and read those lines only
+      docs: [docs/architecture/tracker.rules.md, docs/architecture/auto.rules.md]
+      write: [scripts/tracker.mjs, scripts/tracker-outcome.test.mjs]
+    arch: [ARCH-TRACKER-17, ARCH-TRACKER-19, ARCH-AUTO-12]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
 # Plan: an autonomous run cannot re-tag a row's origin
@@ -47,6 +60,20 @@ units:
 | Round | Date | Critical | Warning | Suggestion | Isolation |
 |---|---|---|---|---|---|
 | 1 | 2026-12-05 | 0 | 1 | 3 | isolated — all 8 follow-up criteria MET |
+| 2 | 2026-12-05 | 0 | 1 | 2 | isolated — r1's 3 criteria MET; its guard trusts a flag the runner does not send |
+
+## Round 2 findings (latest; verified at file:line by root)
+
+Range `95a836d^1..95a836d`. Floor at `95a836d`: 2126/2126 tests, lint PASS, size policy PASS, ledger hash unchanged across the run.
+
+- **R2-W1 [Warning][Security]** `scripts/tracker.mjs:383`.
+  - The r1 refusal fires only on `autonomous === true`. A unit runner's ordinary transitions send no such flag (`agents/unit-runner.md:11`, IN_PROGRESS). Only PARKED sends `autonomous:true` (`:32`).
+  - So a runner can still re-tag a planned row by adding `origin:"follow-up"` to its normal call.
+  - purge closes the same gap with a second check on an active `/auto` marker (`tracker.mjs:672-679`), and the `origin` refusal has none.
+  - Rules: ARCH-TRACKER-17 and ARCH-AUTO-12, with ARCH-TRACKER-19 as the precedent.
+  - Fixed by `r2-origin-auto-active`. The trade-off is the one purge already accepts: an owner cannot re-classify a row while an `/auto` run is active, only before or after it.
+- **R2-S1 [Suggestion][Architecture]** `docs/architecture/tracker.rules.md:14,27`: no rule records the autonomous `origin` refusal, and the ARCH-TRACKER-17 cite no longer covers `writeTransition`. Owned by `/sync-docs` → `/architect --update` in this loop.
+- **R2-S2 [Suggestion][Test-coverage]**: no test sends a non-boolean `autonomous` (`"true"`, `1`) together with `origin`. Today it fails closed only because `validateParkInput` throws first. Folded into `r2-origin-auto-active` as task 2.3.
 
 ## Round 1 findings (verified at file:line by root)
 
@@ -87,6 +114,26 @@ Depends on: none
 
   Also: a non-autonomous set and flip still work, and each refusal leaves the ledger byte-identical.
   → accept: red before 1.1 (the autonomous set and flip proceed), green after; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS.
+
+### Step 2 — r2-origin-auto-active (javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: r1-origin-autonomous
+
+- [ ] 2.1 `writeTransition` (`scripts/tracker.mjs:383`): in addition to r1's flag check, refuse when `input.origin` is given and differs from the row's current `origin` while an `/auto` run is active, using purge's shape (`tracker.mjs:675-679`).
+  - With a non-blank string `session_id`: refuse if `autoActive(sidOf(input), context)`.
+  - Otherwise: refuse if `anySessionAutoActive(context)`.
+  - Message: `origin refused: a /craftsman:auto run is active; set origin before or after the run`.
+  - The check stays inside the lock and before the append. Re-sending the same `origin` and omitting it still proceed.
+  → accept: 2.2 green; r1's tests and the existing origin tests are unchanged and green.
+- [ ] 2.2 `scripts/tracker-outcome.test.mjs`, in children whose project root is the fixture and with a marker written only under the fixture's own session dirs:
+  - an active marker for session S plus a transition from S that sets `origin` with no `autonomous` flag is refused, and the ledger is byte-identical;
+  - an active marker for another session plus a transition with no `session_id` that sets `origin` is refused;
+  - an active marker for another session plus a transition from S that sets `origin` proceeds;
+  - no marker plus a set proceeds;
+  - an active marker plus re-sending the same `origin`, or omitting it, proceeds.
+  → accept: red before 2.1, green after. Reuse `tracker-purge.test.mjs`'s marker-fixture pattern; never write into the real sessions dir.
+- [ ] 2.3 `scripts/tracker-outcome.test.mjs`: a transition with `autonomous: "true"` or `1` together with `origin` throws, and the ledger is byte-identical.
+  → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS.
 
 ## Follow-up (PENDING, flagged, not driven)
 
