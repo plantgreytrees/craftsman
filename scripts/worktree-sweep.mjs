@@ -156,8 +156,9 @@ export function listWorktrees(root, { cwd = process.cwd() } = {}) {
   });
 }
 
-// A path compared by what it is, not how it is spelled: realpath, or path.resolve when it does not exist (as scope.mjs and
-// repo-exec.mjs do), so a keep entry written through a symlinked root still names git's own spelling of the worktree.
+// A path compared by what it is, not how it is spelled: realpath, or path.resolve when it does not exist, so a keep entry
+// written through a symlinked root still names git's own spelling of the worktree. Local to the sweep: scope.mjs and
+// repo-exec.mjs compare through scripts/lib/worktree-registration.mjs instead.
 function canonical(root, p) {
   const abs = path.resolve(root, p);
   try { return fs.realpathSync(abs); } catch { return abs; }

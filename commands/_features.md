@@ -5,12 +5,12 @@ user-invocable: false
 ---
 # Feature protocol (unit-runner roles with `feature: <id>`, and role `land-feature`)
 
-Needs `planning.featureBranches`. `S`, `session_id` and runner rules as in `agents/unit-runner.md`; only feature differences here. One feature = one worktree on `feature/<plan>-<id>` (ARCH-LAND-13); units run one at a time in it (ARCH-ENGINE-17).
+Needs `planning.featureBranches`. `S`, `session_id` and runner rules as in `agents/unit-runner.md`; only feature differences here. One feature = one worktree on `feature/<plan>-<id>` (ARCH-LAND-13); units run serially in it (ARCH-ENGINE-17).
 
 ## implement: prepare or reattach
 - Prompt has `worktree_path:` → the feature worktree exists: reuse it, skip prepare. Otherwise `S repo-exec` `{action:"prepare", session_id, project, plan, feature, unit}` creates it, or reattaches (`reattached:true`); plan-gate refusal (ARCH-LAND-16) → `BLOCKED`. Return its `worktree_path`. Publish after prepare (ARCH-TRACKER-11).
-- Wave unit (`wave: true`) → `{action:"prepare", …, unit, slug:unit, base_branch:<feature branch>}`: its own worktree (ARCH-LAND-15).
-- In the feature worktree create unit branch `feat/<unit>`, then do implement steps 1, 3 to 8 there. Activating scope replaces the prior unit's scope file (ARCH-STATE-09).
+- Wave unit (`wave: true`) → `{action:"prepare", …, unit, slug:unit, base_branch:<feature branch>}`: its own short-lived worktree (ARCH-LAND-15).
+- In the feature worktree create unit branch `feat/<unit>`, then do implement steps 1, 3 to 8 there. Activating scope replaces the prior scope file (ARCH-STATE-09).
 
 ## land (unit): land-unit
 Replaces land steps 3 and 4's merge. After the acceptance tick and `S scope` release: `S repo-exec` `{action:"land-unit", session_id, project, unit, slug:unit, worktree_path, feature_branch}` (a wave unit adds `unit_worktree`, then `cleanup` it). It gates, merges `feat/<unit>` into the feature branch `--no-ff`, pushes the feature branch. `{parked:true, decision}` → `PARKED` with `parked:[decision]`. Else `S tracker` → `FEATURE_MERGED` (evidence: merge sha), `S claim` release.
