@@ -381,6 +381,12 @@ function writeTransition(input, context) {
     const previous = state.find((row) => row.key === key);
     // ARCH-TRACKER-17: classification is the owner's; checked before any append so a refusal leaves the ledger as it was.
     if (input.autonomous === true && input.origin !== undefined && input.origin !== previous?.origin) throw new Error("origin refused: an autonomous run never sets or changes a row's origin");
+    // Nor does anyone while an /auto run is active, flag or not. Purge's fail-closed shape: a given
+    // session_id keeps its own check, a missing or non-string one is refused by any session's marker.
+    if (input.origin !== undefined && input.origin !== previous?.origin) {
+      const bare = typeof input.session_id !== "string" || !input.session_id.trim();
+      if (bare ? anySessionAutoActive(context) : autoActive(sidOf(input), context)) throw new Error("origin refused: a /craftsman:auto run is active; set origin before or after the run");
+    }
     const status = input.status || (previous ? "IN_PROGRESS" : "PENDING");
     validateTransition(previous?.status, status, input.evidence);
     const decision = validateParkInput(input, status);

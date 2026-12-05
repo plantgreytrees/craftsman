@@ -6,7 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitRootedTmp } from "./lib/fixture-root.mjs";
-import { currentState, ledgerPath, transition } from "./tracker.mjs";
+import { STATE_DIR } from "./lib/core.mjs";
+import { currentState, ledgerPath, transition as rawTransition } from "./tracker.mjs";
+
+// The in-process cases name a session of their own. A transition with no session_id that sets origin is refused
+// while any session holds an /auto marker under the real state dir, and a unit run is exactly such a time.
+// Markers for the origin-refusal cases below are written only under a fixture, in child processes.
+const transition = (input, context) => rawTransition({ session_id: "outcome-test", ...input }, context);
 
 const TRACKER = path.join(import.meta.dirname, "tracker.mjs");
 const fixtures = [];
@@ -248,6 +254,107 @@ test("non-autonomous callers still set and flip origin", () => {
   const flipped = transition({ plan: plan("kid"), unit: "k8", status: "IN_PROGRESS", evidence: "go", origin: "plan" }, context);
   assert.equal(flipped.origin, "plan");
 });
+
+// While an /auto run is active nobody sets or changes a row's origin, flag or not (ARCH-TRACKER-17, ARCH-AUTO-12).
+// Each case runs in a child rooted at the fixture, so markers land only under the fixture's sessions dir.
+const AUTO_REFUSED = /origin refused: a \/craftsman:auto run is active; set origin before or after the run/;
+const MINE = "origin-auto-mine";
+const THEIRS = "origin-auto-theirs";
+const realSessions = path.join(STATE_DIR, "sessions");
+const ownSessionDirs = [MINE, THEIRS].map((sid) => path.join(realSessions, sid));
+const assertNoOwnSessionDirs = () => { for (const dir of ownSessionDirs) assert.equal(fs.existsSync(dir), false, `${dir} leaked into the real state dir`); };
+test("before: none of the origin-auto session dirs exist under the real sessions dir", assertNoOwnSessionDirs);
+
+const CORE = JSON.stringify(path.join(import.meta.dirname, "lib/core.mjs"));
+const TRACKER_URL = JSON.stringify(path.join(import.meta.dirname, "tracker.mjs"));
+const MARKED = `
+import { projectContext, writeAutoMarker } from ${CORE};
+import { transition } from ${TRACKER_URL};
+const job = JSON.parse(process.env.JOB);
+for (const [sid, plan] of job.markers) writeAutoMarker(sid, plan);
+try { console.log(JSON.stringify({ ok: transition(job.input, projectContext(".")) })); }
+catch (error) { console.log(JSON.stringify({ error: error.message })); }
+`;
+function marked(root, markers, input) {
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: root, JOB: JSON.stringify({ markers, input }) };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  const done = spawnSync(process.execPath, ["--input-type=module", "-e", MARKED], { cwd: root, env, encoding: "utf8" });
+  assert.equal(done.status, 0, done.stderr);
+  return JSON.parse(done.stdout.trim().split("\n").pop());
+}
+const ledgerOf = (root) => fs.readFileSync(ledgerPath(ctxOf(root)), "utf8");
+const KID = plan("kid");
+const markerFile = (root, sid) => path.join(root, ".craftsman", "sessions", sid, "auto-active");
+const setOrigin = (extra = {}) => ({ plan: KID, unit: "k9", status: "PENDING", origin: "follow-up", ...extra });
+
+test("auto active: a transition from the marked session that sets origin is refused without an autonomous flag", () => {
+  const root = family();
+  const before = ledgerOf(root);
+  const result = marked(root, [[MINE, KID]], setOrigin({ session_id: MINE }));
+  assert.match(result.error, AUTO_REFUSED, JSON.stringify(result));
+  assert.equal(ledgerOf(root), before);
+  assert.ok(fs.existsSync(markerFile(root, MINE)), "the marker landed in the fixture");
+});
+
+test("auto active: a change of an existing origin is refused too", () => {
+  const root = family();
+  transition({ plan: KID, unit: "followup-q", status: "PENDING", origin: "plan" }, ctxOf(root));
+  const before = ledgerOf(root);
+  const result = marked(root, [[MINE, KID]], { plan: KID, unit: "followup-q", status: "IN_PROGRESS", evidence: "go", origin: "follow-up", session_id: MINE });
+  assert.match(result.error, AUTO_REFUSED, JSON.stringify(result));
+  assert.equal(ledgerOf(root), before);
+});
+
+test("auto active: another session's marker refuses a transition with no session_id that sets origin", () => {
+  const root = family();
+  const before = ledgerOf(root);
+  for (const session_id of [undefined, "", "   ", false, 0]) {
+    const result = marked(root, [[THEIRS, KID]], setOrigin({ session_id }));
+    assert.match(result.error, AUTO_REFUSED, JSON.stringify(result));
+  }
+  assert.equal(ledgerOf(root), before);
+  assert.ok(fs.existsSync(markerFile(root, THEIRS)), "the marker landed in the fixture");
+});
+
+test("auto active: another session's marker does not refuse a transition from a given session_id", () => {
+  const root = family();
+  const result = marked(root, [[THEIRS, KID]], setOrigin({ session_id: MINE }));
+  assert.equal(result.ok?.origin, "follow-up", JSON.stringify(result));
+  assert.equal(currentState(ctxOf(root)).find((r) => r.unit === "k9").origin, "follow-up");
+});
+
+test("no marker: setting origin proceeds, with or without a session_id", () => {
+  const root = family();
+  assert.equal(marked(root, [], setOrigin({ session_id: MINE })).ok?.origin, "follow-up");
+  assert.equal(marked(root, [], setOrigin({ unit: "k10" })).ok?.origin, "follow-up");
+  assert.equal(fs.existsSync(path.join(root, ".craftsman", "sessions")), false);
+});
+
+test("auto active: re-sending the same origin, or omitting it, proceeds", () => {
+  const root = family();
+  transition({ plan: KID, unit: "followup-r", status: "PENDING", origin: "plan" }, ctxOf(root));
+  for (const session_id of [MINE, undefined]) {
+    const same = marked(root, [[MINE, KID]], { plan: KID, unit: "followup-r", status: "IN_PROGRESS", evidence: "go", origin: "plan", session_id });
+    assert.equal(same.ok?.origin, "plan", JSON.stringify(same));
+    const omitted = marked(root, [[MINE, KID]], { plan: KID, unit: "followup-r", status: "BLOCKED", evidence: "x", session_id });
+    assert.equal(omitted.ok?.origin, "plan", JSON.stringify(omitted));
+    transition({ plan: KID, unit: "followup-r", status: "IN_PROGRESS", evidence: "again" }, ctxOf(root));
+  }
+});
+
+test("a non-boolean autonomous with origin throws and the ledger is byte-identical", () => {
+  const root = family();
+  const context = ctxOf(root);
+  transition({ plan: KID, unit: "k9", status: "PENDING" }, context);
+  const before = ledgerOf(root);
+  for (const autonomous of ["true", 1]) {
+    assert.throws(() => transition({ plan: KID, unit: "k9", status: "IN_PROGRESS", evidence: "go", origin: "follow-up", autonomous }, context), /autonomous must be a boolean/);
+    assert.throws(() => transition({ plan: KID, unit: "k11", status: "PENDING", origin: "plan", autonomous }, context), /autonomous must be a boolean/);
+  }
+  assert.equal(ledgerOf(root), before);
+});
+
+test("after: none of the origin-auto session dirs exist under the real sessions dir", assertNoOwnSessionDirs);
 
 // Ancestor manifests stay current (ARCH-TRACKER-01): a transition on a feature re-syncs every ancestor's manifest.
 const manifestOf = (root, slug) => JSON.parse(fs.readFileSync(path.join(root, ".craftsman", "runs", `${slug}.json`), "utf8"));
