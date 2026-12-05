@@ -1,0 +1,100 @@
+---
+slug: scrutinise-scrutinise-run-outcome-clarity
+goal: an autonomous run can no longer re-tag a row's origin to make an open planned unit count as a follow-up
+level: feature
+priority: P1
+parent: scrutinise-run-outcome-clarity
+classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
+guards:
+  blast_radius: done
+  completeness_sweep: done
+  blind_rederivation: skipped(config:never)
+coverage:
+  contract:      1.1 (transition refuses an autonomous origin set or change; a new refusal, no new field); consumers in CONSUMERS
+  data:          N/A(no ledger format change; refusal happens before the lock)
+  config:        N/A(no config key)
+  security:      1.1 (closes an autonomous escape analogous to CANCELLED, ARCH-TRACKER-04, and purge, ARCH-TRACKER-19)
+  tests:         1.2 (red first on the old code)
+  observability: N/A(a thrown refusal, like the CANCELLED one; no new event)
+  interface:     N/A(no CLI change beyond the refusal message)
+  docs:          N/A(rule cites re-pointed by /architect --update in the /sync-docs step)
+  rollback:      revert the unit's merge commit
+units:
+  - id: 1
+    scope_id: r1-origin-autonomous
+    project: .
+    depends_on: []
+    module: tracker.mjs transition refuses an autonomous origin set or change
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/tracker-outcome.test.mjs, scripts/lib/plan-outcome.mjs]   # tracker.mjs: read 70-90 (validateParkInput) and 374-416 (writeTransition) only
+      docs: [docs/architecture/tracker.rules.md]
+      write: [scripts/tracker.mjs, scripts/tracker-outcome.test.mjs]
+    arch: [ARCH-TRACKER-04, ARCH-TRACKER-17]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+---
+
+# Plan: an autonomous run cannot re-tag a row's origin
+
+## Outcome
+
+`tracker.mjs transition` refuses an autonomous caller (`autonomous: true`) that sets or changes a row's `origin`. An `/auto` run can therefore no longer make an open planned unit count as a follow-up, which would let its slug read `delivered` early. Owner callers (no `autonomous` flag) can still set and change `origin`, as the 2026-12-05 owner decision in the parent plan allows.
+
+## Round summary
+
+| Round | Date | Critical | Warning | Suggestion | Isolation |
+|---|---|---|---|---|---|
+| 1 | 2026-12-05 | 0 | 1 | 3 | isolated — all 8 follow-up criteria MET |
+
+## Round 1 findings (verified at file:line by root)
+
+Ranges `51bdee2^1..51bdee2`, `09f01da^1..09f01da`, `2a24c35^1..2a24c35`, `9b4eb67^1..9b4eb67` and `3843c97^1..3843c97`. Floor at `3843c97`: 2122/2122 tests, lint PASS, size policy PASS, real ledger hash unchanged across the run.
+
+- **W1 [Warning][Security]** `scripts/tracker.mjs:376,410`.
+  - `writeTransition` checks only that `origin` is `plan` or `follow-up`, and `:410` lets a new value override the previous one.
+  - No check refuses an autonomous caller. `classifyRow` reads `origin` first (`scripts/lib/plan-outcome.mjs:15-16`), so an `/auto` run can re-tag an open planned unit `follow-up`. That drops it from `planned_total`, and the slug reads `delivered`, which is the stop condition for `/auto` and `/goal`.
+  - The repo already refuses the same kind of escape for CANCELLED (`tracker.mjs:78`) and for purge (`tracker.mjs:670`).
+  - Rules: ARCH-TRACKER-04, ARCH-TRACKER-17 (and ARCH-AUTO-12).
+  - Fixed by `r1-origin-autonomous`.
+- **S1 [Suggestion][Correctness]** `scripts/tracker.mjs:690`: the purge's manifest try/catch hides a failed removal. A purged plan has no rows, so nothing regenerates `runs/<slug>.json`, and a kept file still shows the purged rows to the model (`commands/auto.md:31`). Flagged as follow-up `followup-purge-manifest-kept-event`.
+- **S2 [Suggestion][Architecture]** `docs/architecture/tracker.rules.md:29` and others: cites drifted after units 4 and 6. ARCH-TRACKER-19 should be about `651-696`, and ARCH-TRACKER-17 should cite `tracker.mjs:374-416`. ARCH-DOCS-01, ARCH-ARCHIVE-04, ARCH-TRACKER-09, ARCH-DOCS-09 and ARCH-TRACKER-06 each moved 1-3 lines. `/sync-docs` → `/architect --update` owns this in this loop, so there is no row.
+- **S3 [Suggestion][Test-coverage]** `scripts/tracker-outcome.test.mjs:236-245`: no real index can reach `manifestQuietly`'s `seen` guard (`tracker.mjs:360`), because `loadIndex` refuses cycles, so the guard is untested. Flagged as follow-up `followup-seen-guard-test`.
+
+**Residual risk:**
+- `autonomous` is attested by the caller, the same as for the CANCELLED and purge guards.
+- `initLedger` from `from_block` drops `origin` when it rehydrates. This predates these units; `feature` behaves the same way.
+
+## Units (executable core)
+
+Every unit: never run file-removal commands such as `rm` or `find -delete`; they hang on an approval prompt when unattended. Scratch files go under the job tmp dir only. Never run `tracker.mjs purge` on the real repo.
+
+### Step 1 — r1-origin-autonomous (javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: none
+
+- [ ] 1.1 `writeTransition` (`scripts/tracker.mjs:374`). When `input.autonomous === true` and `input.origin` is given and differs from the row's current `origin` (a first-time set included), throw `origin refused: an autonomous run never sets or changes a row's origin`.
+  - The check needs the previous row, so it runs inside the lock but before the append, which leaves the ledger unchanged on refusal.
+  - Re-sending the same `origin` and omitting it both proceed.
+  - Non-autonomous callers are unchanged.
+  → accept: 1.2 green; `tracker.test.mjs` and the existing origin tests are unchanged and green.
+- [ ] 1.2 `scripts/tracker-outcome.test.mjs`, autonomous cases:
+  - a first-time `origin` is refused;
+  - a flip from `plan` to `follow-up` is refused;
+  - re-sending the same `origin` proceeds;
+  - omitting `origin` carries the previous value forward.
+
+  Also: a non-autonomous set and flip still work, and each refusal leaves the ledger byte-identical.
+  → accept: red before 1.1 (the autonomous set and flip proceed), green after; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS.
+
+## Follow-up (PENDING, flagged, not driven)
+
+- **followup-purge-manifest-kept-event** (S1): when the purge's manifest removal fails, log `tracker_purge_manifest_kept {plan, code}`, or return `manifest_kept: true`, and reword the comment.
+- **followup-seen-guard-test** (S3): test `manifestQuietly`'s `seen` guard with a hand-built cyclic index (inject or export the walk), or record in ARCH-TRACKER-17 that the guard is untested defence in depth.
+
+## Verification background
+
+CONSUMERS:
+- `transition` / `writeTransition` `origin` input: the callers that pass `autonomous` are `agents/unit-runner.md`, `commands/plan.md`, `commands/orchestrate.md` and `commands/auto.md`. A grep of `agents/`, `commands/` and `workflows/` finds none that sets `origin` (the owner decision keeps the `followup-` prefix), so the new refusal breaks no current caller. `scripts/tracker-outcome.test.mjs:165-206` sets `origin` without `autonomous` and is unaffected.
+- `classifyRow` (`scripts/lib/plan-outcome.mjs:15-16`) is unchanged: it still reads `origin` first.
