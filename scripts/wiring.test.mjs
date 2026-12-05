@@ -430,6 +430,9 @@ test("wiring: the unit-runner protocol and the engine use the same scope activat
   const features = read("commands/_features.md");
   assert.match(features, /`S scope` release `\{action:"release", session_id, project, plan, unit, worktree_path\}` \(no path: by unit[;)]/, "_features.md release call carries plan, unit and the by-unit fallback");
   assert.match(features, /\(no path: by unit; refused naming a worktree: commit `wip:` there, release again\)/, "_features.md release call recovers a by-unit refusal as park step 2 does");
+  // S6: ARCH-LAND-15 makes the wave worktree short-lived; the runner text says so on the wave-unit line
+  const waveLine = features.split("\n").find((l) => l.startsWith("- Wave unit")) || "";
+  assert.match(waveLine, /short-lived/, "_features.md wave-unit line says the wave worktree is short-lived (ARCH-LAND-15)");
   // the engine feeds every stopping role the worktree_path and, through the common brief, plan and unit
   assert.match(engine, /`plan: \$\{args\.plan\}`/);
   assert.match(engine, /`unit: \$\{u\.unit\}`/);
