@@ -121,9 +121,9 @@ units:
     security: normal
     scope:
       read: [scripts/tracker-outcome.test.mjs, scripts/run-manifest.mjs, scripts/lib/plan-index.mjs, scripts/lib/fixture-root.mjs]   # tracker.mjs: read 340-372 (manifestQuietly) only
-      docs: [docs/architecture/tracker.rules.md, docs/architecture/plan.rules.md]
+      docs: [docs/architecture/tracker.rules.md, docs/architecture/plan.rules.md, docs/architecture/slim.rules.md]
       write: [scripts/tracker-outcome.test.mjs, scripts/tracker.mjs, CHANGELOG.md]
-    arch: [ARCH-TRACKER-01, ARCH-TRACKER-17]
+    arch: [ARCH-TRACKER-01, ARCH-TRACKER-17, ARCH-SLIM-08]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
