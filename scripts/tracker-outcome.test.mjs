@@ -205,3 +205,42 @@ test("origin survives a later transition that omits it, and an absent origin add
   const flipped = transition({ plan: plan("kid"), unit: "followup-y", status: "BLOCKED", evidence: "x", origin: "follow-up" }, context);
   assert.equal(flipped.origin, "follow-up");
 });
+
+// Ancestor manifests stay current (ARCH-TRACKER-01): a transition on a feature re-syncs every ancestor's manifest.
+const manifestOf = (root, slug) => JSON.parse(fs.readFileSync(path.join(root, ".craftsman", "runs", `${slug}.json`), "utf8"));
+
+test("a feature transition writes the story and rows-less epic manifests; the epic outcome tracks a new planned row", () => {
+  const root = gitRootedTmp("craftsman-outcome-");
+  fixtures.push(root);
+  // loadIndex refuses a feature plan under a story, so the third level is a derived doc (scrutinise-<story>).
+  doc(root, "epic-e", "level: epic\nchildren: [story-s]");
+  doc(root, "story-s", "level: story\nparent: epic-e");
+  doc(root, "scrutinise-story-s", "parent: story-s\nunits:\n  - id: f1");
+  const context = ctxOf(root);
+  transition({ plan: plan("scrutinise-story-s"), unit: "f1", status: "COMPLETE", evidence: "done" }, context);
+  for (const slug of ["scrutinise-story-s", "story-s", "epic-e"]) assert.equal(fs.existsSync(path.join(root, ".craftsman", "runs", `${slug}.json`)), true, slug);
+  const epic = manifestOf(root, "epic-e");
+  assert.deepEqual(epic.features, []);
+  assert.equal(epic.outcome.outcome, "delivered");
+  const printed = cli(root, { action: "outcome", project: ".", slug: "epic-e" });
+  assert.equal(printed.status, 0, printed.stderr);
+  assert.deepEqual(epic.outcome, JSON.parse(printed.stdout.split("\n")[0]));
+  assert.match(epic.outcome.line, /^OUTCOME: delivered/);
+  assert.equal(manifestOf(root, "story-s").outcome.outcome, "delivered");
+
+  doc(root, "scrutinise-story-s", "parent: story-s\nunits:\n  - id: f1\n  - id: f2");
+  transition({ plan: plan("scrutinise-story-s"), unit: "f2", status: "PENDING" }, context);
+  assert.equal(manifestOf(root, "epic-e").outcome.outcome, "open");
+  assert.equal(manifestOf(root, "story-s").outcome.outcome, "open");
+});
+
+test("a parent cycle fails open: the transition succeeds, no outcome key, no ancestor manifest", () => {
+  const root = gitRootedTmp("craftsman-outcome-");
+  fixtures.push(root);
+  doc(root, "cyc-a", "level: feature\nparent: cyc-b\nunits:\n  - id: a1");
+  doc(root, "cyc-b", "level: feature\nparent: cyc-a\nunits:\n  - id: b1");
+  const event = transition({ plan: plan("cyc-a"), unit: "a1", status: "PENDING" }, ctxOf(root));
+  assert.equal(event.status, "PENDING");
+  assert.equal("outcome" in manifestOf(root, "cyc-a"), false);
+  assert.equal(fs.existsSync(path.join(root, ".craftsman", "runs", "cyc-b.json")), false);
+});
