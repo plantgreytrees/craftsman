@@ -3,8 +3,8 @@ area: slim
 governs: ["commands/**", "agents/**", "skills/**", "scripts/doc-size-policy.mjs", "scripts/descriptions.test.mjs", "CHANGELOG.md"]
 human: docs/architecture/slim.md
 source: docs/ideas/feature-branch-plans.md
-verified_at: 024461e2b1474f1177a5e772b8c186b92cabd149
-updated: 2026-11-25
+verified_at: 733c68d70a745d55060e8f3cdf9005cecdff405e
+updated: 2026-12-05
 ---
 # ARCH slim — enforced rules
 

@@ -3,7 +3,7 @@ area: safety
 governs: ["hooks/run.sh", "scripts/pre-guard.mjs", "scripts/agent-mode-guard.mjs", "scripts/orchestrate-scope-guard.mjs", "scripts/session-context.mjs", "scripts/worktree-sweep.mjs", "scripts/session-end.mjs", "scripts/lib/settings-merge.mjs"]
 human: docs/architecture/safety.md
 source: docs/plans/fixes-and-safety.md
-verified_at: 76af88c98f44bad37f47fe902d42d6a65da6b842
+verified_at: 733c68d70a745d55060e8f3cdf9005cecdff405e
 updated: 2026-12-05
 ---
 # ARCH safety — enforced rules

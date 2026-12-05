@@ -3,7 +3,7 @@ area: state
 governs: ["scripts/lib/core.mjs", "scripts/state-write.mjs", "scripts/scope.mjs", "scripts/pre-guard.mjs", "scripts/stop-gate.mjs", "scripts/orchestrate-scope-guard.mjs", "scripts/agent-mode-guard.mjs", "scripts/session-context.mjs", "scripts/doc-write.mjs", "scripts/quality-gate.mjs", "scripts/snapshot.mjs", "scripts/lib/changed.mjs"]
 human: docs/architecture/state.md
 source: docs/ideas/autonomous-e2e-loop.md
-verified_at: d71461fbe2c53af0a6afb0e4c0078d346fd239e2
+verified_at: 733c68d70a745d55060e8f3cdf9005cecdff405e
 updated: 2026-12-05
 ---
 # ARCH state — enforced rules

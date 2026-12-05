@@ -3,15 +3,15 @@ area: engine
 governs: ["workflows/**", "scripts/run-args.mjs", "commands/_network.md", "agents/unit-runner.md", "commands/_shared-execution.md", "commands/_features.md", "craftsman.config.json", "scripts/wiring.test.mjs", "scripts/claim.mjs"]
 human: docs/architecture/engine.md
 source: docs/ideas/autonomous-e2e-loop.md
-verified_at: eb6c31bdcb94660df165dab8863148d6a72e3aa6
-updated: 2026-11-04
+verified_at: 733c68d70a745d55060e8f3cdf9005cecdff405e
+updated: 2026-12-05
 ---
 # ARCH engine — enforced rules
 
 - **ARCH-ENGINE-01** [superseded by ARCH-ENGINE-12] execution.engine MUST be one of workflow | subagent | root, default "workflow"; an unavailable workflow runtime falls back to "subagent", never silently to "root"; "root" is explicit opt-in only — check: config default + /auto launch fallback test — cite: craftsman.config.json:3-6
 - **ARCH-ENGINE-02** [decided] The workflow default MUST NOT land until a 1-unit spike records hooks firing in agents, worktree-keyed scope activation, the quality gate, repo-exec prepare/merge, a tracker transition and the park path — check: spike evidence in the plan's acceptance criteria — cite: docs/plans/autonomous-e2e-loop-evidence.md:34-55
 - **ARCH-ENGINE-03** [decided] A workflow script MUST only orchestrate: no fs/shell, no import(), no Date.now/Math.random/new Date(); all repo work runs in agents via the existing scripts — check: wiring.test.mjs lints workflows/*.js — cite: scripts/wiring.test.mjs:98-134
-- **ARCH-ENGINE-04** [decided] One unit protocol: agents/unit-runner.md drives both the workflow agent() prompts and the subagent fallback — check: wiring test, both engines reference the same file — cite: scripts/wiring.test.mjs:149-161
+- **ARCH-ENGINE-04** [decided] One unit protocol: agents/unit-runner.md drives both the workflow agent() prompts and the subagent fallback — check: wiring test, both engines reference the same file — cite: scripts/wiring.test.mjs:150-162
 - **ARCH-ENGINE-05** [decided] Each unit runs an implementer agent then a separate fresh reviewer agent; the script enforces at most 2 fix rounds, then PARKs — check: workflow loop bound + test — cite: workflows/run.js:114-139
 - **ARCH-ENGINE-06** [decided] Unit agents MUST return schema JSON {unit, status, evidence, sha|pr, parked[]}; root context holds only tracker state, the plan path and per-unit summaries of at most 2k tokens — check: every agent() call passes a schema — cite: workflows/run.js:25-55,171-184
 - **ARCH-ENGINE-07** [decided] An open decision mid-run MUST PARK the unit with a structured decision, never a default, and leave its dependants PENDING — check: tracker.test.mjs decision field — cite: scripts/tracker.mjs:54-86, workflows/run.js:250-253
