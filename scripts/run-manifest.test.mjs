@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { currentState, transition } from "./tracker.mjs";
 import { buildIndex } from "./lib/plan-index.mjs";
+import { slugOutcome } from "./lib/plan-outcome.mjs";
 import { buildManifest, manifestPath, planSlug, syncRunManifest } from "./run-manifest.mjs";
 
 const fixtures = new Set();
@@ -122,4 +123,17 @@ test("run-manifest: an additive outcome block appears only with an index (ARCH-T
   assert.equal("outcome" in buildManifest(PLAN, rows, ""), false);
   const { outcome, ...rest } = withIndex;
   assert.deepEqual(rest, buildManifest(PLAN, rows, ""));
+});
+
+test("run-manifest: an unindexed slug carries the family-of-one outcome whenever an index loads (ARCH-TRACKER-17)", () => {
+  const rows = [
+    { key: ".::docs/plans/demo.md::a", project: ".", plan: PLAN, unit: "a", status: "COMPLETE" },
+    { key: ".::docs/plans/demo.md::b", project: ".", plan: PLAN, unit: "b", status: "PARKED" },
+  ];
+  const index = buildIndex([{ slug: "other", path: "docs/plans/other.md", text: "---\nunits:\n  - id: x\n---\n" }]);
+  assert.equal(index.get("demo"), undefined);
+  const manifest = buildManifest(PLAN, rows, "", index);
+  assert.deepEqual(manifest.outcome, slugOutcome("demo", rows, index));
+  assert.equal("outcome" in buildManifest(PLAN, rows, "", null), false);
+  assert.equal("outcome" in buildManifest(PLAN, rows, ""), false);
 });

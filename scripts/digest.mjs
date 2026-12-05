@@ -41,8 +41,9 @@ function planPercents(rows) {
   }));
 }
 
-// ARCH-TRACKER-17/18: attach each plan's derived outcome. Fail-open: an index
-// that will not load, or a plan it does not know, keeps the plain percent line.
+// ARCH-TRACKER-17/18: attach each plan's derived outcome. Fail-open: only an
+// index that will not load keeps the plain percent line; a plan the index does
+// not know reports as a family of one.
 function withOutcomes(plans, rows, context) {
   let index;
   try {

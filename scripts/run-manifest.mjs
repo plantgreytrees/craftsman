@@ -60,7 +60,8 @@ export function buildManifest(plan, rows, acceptanceText = "", index = null) {
     slug: planSlug(plan),
     features,
     feature_groups,
-    ...(index && index.get(planSlug(plan)) ? { outcome: slugOutcome(planSlug(plan), rows, index) } : {}),
+    // An unindexed slug is a family of one (slugOutcome); only no index at all omits the key.
+    ...(index ? { outcome: slugOutcome(planSlug(plan), rows, index) } : {}),
   };
 }
 
