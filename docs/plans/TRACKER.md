@@ -63,82 +63,13 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 
 | plan | unit | module | status | evidence | updated |
 |---|---|---|---|---|---|
-| [a](./a.md) | unit-1 | — | COMPLETE | shipped | 2026-10-25 |
-| [a](./a.md) | unit-2 | — | BLOCKED | needs a call on auth provider | 2026-10-25 |
-| [a](./a.md) | unit-3 | — | PENDING | — | 2026-10-25 |
 | [artist-ui-gate](./artist-ui-gate.md) | ui-gate-script | scripts/ui-gate.mjs | COMPLETE | all 4 acceptance criteria ticked; c60bc4b on origin/main (feat/ui-gate-script f… | 2026-10-25 |
 | [artist-ui-gate](./artist-ui-gate.md) | ui-surface | agents/ui-ux-reviewer.md | COMPLETE | all 4 acceptance criteria ticked; merged direct to main | 2026-10-25 |
-| [big](./big.md) | u0 | m0 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u1 | m1 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u10 | m10 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u11 | m11 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u12 | m12 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u13 | m13 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u14 | m14 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u15 | m15 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u16 | m16 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u17 | m17 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u18 | m18 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u19 | m19 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u2 | m2 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u20 | m20 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u21 | m21 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u22 | m22 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u23 | m23 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u24 | m24 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u25 | m25 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u26 | m26 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u27 | m27 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u28 | m28 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u29 | m29 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u3 | m3 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u30 | m30 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u31 | m31 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u32 | m32 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u33 | m33 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u34 | m34 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u35 | m35 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u36 | m36 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u37 | m37 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u38 | m38 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u39 | m39 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u4 | m4 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u40 | m40 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u41 | m41 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u42 | m42 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u43 | m43 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u44 | m44 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u45 | m45 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u46 | m46 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u47 | m47 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u48 | m48 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u49 | m49 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u5 | m5 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u6 | m6 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u7 | m7 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u8 | m8 | PENDING | rehydrated from TRACKER.md block | 2026-10-25 |
-| [big](./big.md) | u9 | m9 | COMPLETE | rehydrated from TRACKER.md block | 2026-10-25 |
-| [demo](./demo.md) | alpha | — | PENDING | alpha PENDING | 2026-10-25 |
-| [demo](./demo.md) | beta | — | IN_PROGRESS | beta IN_PROGRESS | 2026-10-25 |
-| [demo](./demo.md) | solo | — | PENDING | solo PENDING | 2026-10-25 |
-| [example](./example.md) | m0 | — | PENDING | — | 2026-10-25 |
-| [example](./example.md) | m1 | — | PENDING | — | 2026-10-25 |
-| [example](./example.md) | m2 | — | PENDING | — | 2026-10-25 |
-| [example](./example.md) | m3 | — | PENDING | — | 2026-10-25 |
-| [example](./example.md) | m4 | — | PENDING | — | 2026-10-25 |
-| [example](./example.md) | u1 | — | FEATURE_MERGED | abc | 2026-10-25 |
-| [example](./example.md) | unit-1 | — | IN_PROGRESS | claimed | 2026-10-25 |
-| [example](./example.md) | unit-2 | — | IN_PROGRESS | claimed | 2026-10-25 |
-| [example](./example.md) | unit-3 | — | IN_PROGRESS | claimed | 2026-10-25 |
-| [example](./example.md) | unit-9 (S9) | — | COMPLETE | all 1 acceptance criteria ticked; def456 | 2026-10-25 |
-| [f](./f.md) | u | — | PENDING | — | 2026-10-25 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f1-park-scope-collision | workflows/run.js, agents/unit-runner.md, scripts/scope.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f2a-prepare-registered | scripts/repo-exec.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f2b-sweep-keep | scripts/stop-gate.mjs, scripts/worktree-sweep.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | f3-release-nonworktree | scripts/scope.mjs | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
 | [followup-auto-flow-friction](./followup-auto-flow-friction.md) | g1-goal-superseded | commands/instruction.md | COMPLETE | all acceptance criteria ticked; on origin/main bb7507b; scrutinise round 3 0 Cr… | 2026-12-03 |
-| [gone](./gone.md) | a | — | PENDING | — | 2026-11-26 |
-| [gone](./gone.md) | b | — | PENDING | — | 2026-11-26 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w1-registration-helper | scripts/lib/worktree-registration.mjs, scripts/repo-exec.mjs, scripts/scope.mjs | COMPLETE | all 1 acceptance criteria ticked; landed direct on main at 0668561a24d902440138… | 2026-12-04 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w2-prepare-feature | scripts/repo-exec.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 15ddbd8 direct to main; tests green; a… | 2026-12-04 |
 | [harden-worktree-registration](./harden-worktree-registration.md) | w3-kept-log | scripts/stop-gate.mjs | COMPLETE | all 1 acceptance criteria ticked; direct land to main, merge e1e1e35 (impl 97e9… | 2026-12-04 |
@@ -164,14 +95,9 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | preguard-sed | scripts/pre-guard.mjs: sed/perl writers only with -i, from command words | COMPLETE | all 2 acceptance criteria ticked; merged direct bc51891bec2bb42a5516203b2fe4fbb… | 2026-10-27 |
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | sandbox-ask-policy | scripts/lib/settings-merge.mjs: sandbox block without the recursive-delete asks (ARCH-SAFETY-12) | COMPLETE | all 1 acceptance criteria ticked; merged to main 2da7e48; acceptance node --tes… | 2026-10-27 |
 | [investigate-stop-gate-foreign-acceptance](./investigate-stop-gate-foreign-acceptance.md) | scope-shell-sid | follow-up: scope.mjs run from a shell command without a session id writes sessions/shared, not the caller's session | PENDING | — | 2026-10-27 |
-| [keep](./keep.md) | c | — | PENDING | — | 2026-11-26 |
-| [live](./live.md) | a | — | PENDING | — | 2026-10-25 |
-| [other](./other.md) | zeta | — | PENDING | — | 2026-10-25 |
 | [plugin-behaviour-evals](./plugin-behaviour-evals.md) | eval-run | CHANGELOG (one suite run) | COMPLETE | all 2 acceptance criteria ticked; merged (ce83768). One suite run, exit 1 (case… | 2026-11-24 |
 | [plugin-behaviour-evals](./plugin-behaviour-evals.md) | eval-spike | evals/hook-guards-line, .gitignore | COMPLETE | all 3 acceptance criteria ticked; merged c3182ba (a26ba57). Spike PROVEN: probe… | 2026-11-24 |
 | [plugin-behaviour-evals](./plugin-behaviour-evals.md) | eval-suite | scripts/evals.test.mjs, evals/skill-fires-*, README | COMPLETE | all 4 acceptance criteria ticked; merged into main (7fd4a48). evals.test.mjs re… | 2026-11-24 |
-| [release](./release.md) | unit-1 | — | COMPLETE | verified | 2026-10-25 |
-| [release](./release.md) | unit-2 | — | BLOCKED | needs approval | 2026-10-25 |
 | [run-outcome-clarity](./run-outcome-clarity.md) | digest-outcome | scripts/digest.mjs | COMPLETE | all 1 acceptance criteria ticked; landed direct on main ef459bed86839d79cab7911… | 2026-12-03 |
 | [run-outcome-clarity](./run-outcome-clarity.md) | leak-isolation | test fixtures + isolation test | COMPLETE | all 2 acceptance criteria ticked; landed direct on main as cb09a9b (merge of fe… | 2026-12-03 |
 | [run-outcome-clarity](./run-outcome-clarity.md) | outcome-core | plan-index planned ids + lib/plan-outcome.mjs | COMPLETE | all 2 acceptance criteria ticked; merged direct to main 207c413db466b57adb9f688… | 2026-12-03 |
