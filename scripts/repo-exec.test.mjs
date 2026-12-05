@@ -130,6 +130,61 @@ test("repo-exec: prepare replaces a registered worktree deleted outside git and 
   } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
 });
 
+test("repo-exec: prepare re-adds a worktree deleted outside git and not recreated", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const first = prepare(context, { unit: "gone", slug: "gone" }, info);
+      fs.rmSync(first.worktree_path, { recursive: true, force: true });
+      const prepared = prepare(context, { unit: "gone", slug: "gone" }, info);
+      assert.equal(prepared.reattached, false);
+      assert.equal(prepared.branch, "feat/gone");
+      assert.equal(registered(context.root, prepared.worktree_path), true);
+      assert.equal(git(prepared.worktree_path, ["branch", "--show-current"]), "feat/gone");
+      assert.equal(fs.existsSync(path.join(prepared.worktree_path, "README.md")), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: prepare refuses a prunable worktree whose checkout files remain and leaves every file", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const first = prepare(context, { unit: "kept", slug: "kept" }, info);
+      fs.writeFileSync(path.join(first.worktree_path, "notes.txt"), "mine\n");
+      fs.rmSync(path.join(first.worktree_path, ".git"));
+      assert.throws(() => prepare(context, { unit: "kept", slug: "kept" }, info), (error) => error.message.includes(first.worktree_path) && error.message.includes("registered but prunable") && error.message.includes("git worktree prune"));
+      assert.equal(fs.readFileSync(path.join(first.worktree_path, "notes.txt"), "utf8"), "mine\n");
+      assert.equal(fs.existsSync(path.join(first.worktree_path, "README.md")), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: prepare refuses to clear anything when git's worktree list cannot be read", () => {
+  const data = fixture();
+  try {
+    withManifest(data.manifest, () => {
+      const context = projectContext("one");
+      const info = inspectRepo(context);
+      const dir = path.join(context.root, ".worktrees", "blind");
+      fs.mkdirSync(dir, { recursive: true });
+      const previous = process.env.PATH;
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-fake-git-"));
+      const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+      fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in *"worktree list"*) exit 1;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
+      process.env.PATH = `${bin}${path.delimiter}${previous}`;
+      try {
+        assert.throws(() => prepare(context, { unit: "blind", slug: "blind" }, info), /cannot read git's worktree list/);
+      } finally { process.env.PATH = previous; fs.rmSync(bin, { recursive: true, force: true }); }
+      assert.equal(fs.existsSync(dir), true);
+    });
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
 test("repo-exec: prepare refuses an unregistered directory holding other files and leaves it untouched", () => {
   const data = fixture();
   try {
@@ -867,6 +922,30 @@ test("repo-exec: feature prepare clears an unregistered directory holding only .
     assert.equal(registered(data.root, dir), true);
     assert.equal(git(dir, ["branch", "--show-current"]), "feature/plan-a-f1");
     assert.equal(fs.existsSync(path.join(dir, "README.md")), true);
+  } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
+});
+
+test("repo-exec: feature prepare replaces a prunable feature worktree holding only .craftsman", () => {
+  const data = featureFixture();
+  try {
+    const context = { id: ".", root: data.root, stateDir: path.join(data.root, ".craftsman") };
+    const info = inspectRepo(context);
+    const input = { plan: "docs/plans/plan-a.md", feature: "f1", unit: "u1" };
+    const first = prepare(context, input, info);
+    fs.rmSync(first.worktree_path, { recursive: true, force: true });
+    fs.mkdirSync(path.join(first.worktree_path, ".craftsman", "sessions", "x"), { recursive: true });
+    const prepared = prepare(context, input, info);
+    assert.equal(prepared.reattached, false);
+    assert.equal(prepared.branch, "feature/plan-a-f1");
+    assert.equal(registered(data.root, prepared.worktree_path), true);
+    assert.equal(git(prepared.worktree_path, ["branch", "--show-current"]), "feature/plan-a-f1");
+    assert.equal(fs.existsSync(path.join(prepared.worktree_path, "README.md")), true);
+    // Deleted outside git and not recreated: git still lists it prunable and `worktree add` would refuse the path.
+    fs.rmSync(prepared.worktree_path, { recursive: true, force: true });
+    const again = prepare(context, input, info);
+    assert.equal(again.reattached, false);
+    assert.equal(registered(data.root, again.worktree_path), true);
+    assert.equal(git(again.worktree_path, ["branch", "--show-current"]), "feature/plan-a-f1");
   } finally { fs.rmSync(data.workspace, { recursive: true, force: true }); }
 });
 
