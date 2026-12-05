@@ -379,6 +379,8 @@ function writeTransition(input, context) {
     const state = currentState(context);
     const key = keyOf(input);
     const previous = state.find((row) => row.key === key);
+    // ARCH-TRACKER-17: classification is the owner's; checked before any append so a refusal leaves the ledger as it was.
+    if (input.autonomous === true && input.origin !== undefined && input.origin !== previous?.origin) throw new Error("origin refused: an autonomous run never sets or changes a row's origin");
     const status = input.status || (previous ? "IN_PROGRESS" : "PENDING");
     validateTransition(previous?.status, status, input.evidence);
     const decision = validateParkInput(input, status);

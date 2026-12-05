@@ -206,6 +206,49 @@ test("origin survives a later transition that omits it, and an absent origin add
   assert.equal(flipped.origin, "follow-up");
 });
 
+// An autonomous run never sets or changes a row's origin (ARCH-TRACKER-17, ARCH-TRACKER-04).
+const ORIGIN_REFUSED = /origin refused: an autonomous run never sets or changes a row's origin/;
+
+test("autonomous: a first-time origin is refused and the ledger is byte-identical", () => {
+  const root = family();
+  const context = ctxOf(root);
+  transition({ plan: plan("kid"), unit: "k9", status: "PENDING" }, context);
+  const before = fs.readFileSync(ledgerPath(context), "utf8");
+  assert.throws(() => transition({ plan: plan("kid"), unit: "k9", status: "IN_PROGRESS", evidence: "go", origin: "follow-up", autonomous: true }, context), ORIGIN_REFUSED);
+  assert.throws(() => transition({ plan: plan("kid"), unit: "k10", status: "PENDING", origin: "plan", autonomous: true }, context), ORIGIN_REFUSED);
+  assert.equal(fs.readFileSync(ledgerPath(context), "utf8"), before);
+});
+
+test("autonomous: a flip of origin is refused and the ledger is byte-identical", () => {
+  const root = family();
+  const context = ctxOf(root);
+  transition({ plan: plan("kid"), unit: "followup-z", status: "PENDING", origin: "plan" }, context);
+  const before = fs.readFileSync(ledgerPath(context), "utf8");
+  assert.throws(() => transition({ plan: plan("kid"), unit: "followup-z", status: "IN_PROGRESS", evidence: "go", origin: "follow-up", autonomous: true }, context), ORIGIN_REFUSED);
+  assert.equal(fs.readFileSync(ledgerPath(context), "utf8"), before);
+  assert.equal(currentState(context).find((r) => r.unit === "followup-z").origin, "plan");
+});
+
+test("autonomous: re-sending the same origin proceeds, omitting it carries the value forward", () => {
+  const root = family();
+  const context = ctxOf(root);
+  transition({ plan: plan("kid"), unit: "followup-w", status: "PENDING", origin: "plan" }, context);
+  const same = transition({ plan: plan("kid"), unit: "followup-w", status: "IN_PROGRESS", evidence: "go", origin: "plan", autonomous: true }, context);
+  assert.equal(same.origin, "plan");
+  const omitted = transition({ plan: plan("kid"), unit: "followup-w", status: "BLOCKED", evidence: "x", autonomous: true }, context);
+  assert.equal(omitted.origin, "plan");
+  assert.equal(currentState(context).find((r) => r.unit === "followup-w").origin, "plan");
+});
+
+test("non-autonomous callers still set and flip origin", () => {
+  const root = family();
+  const context = ctxOf(root);
+  const set = transition({ plan: plan("kid"), unit: "k8", status: "PENDING", origin: "follow-up", autonomous: false }, context);
+  assert.equal(set.origin, "follow-up");
+  const flipped = transition({ plan: plan("kid"), unit: "k8", status: "IN_PROGRESS", evidence: "go", origin: "plan" }, context);
+  assert.equal(flipped.origin, "plan");
+});
+
 // Ancestor manifests stay current (ARCH-TRACKER-01): a transition on a feature re-syncs every ancestor's manifest.
 const manifestOf = (root, slug) => JSON.parse(fs.readFileSync(path.join(root, ".craftsman", "runs", `${slug}.json`), "utf8"));
 
