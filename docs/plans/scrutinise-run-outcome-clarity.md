@@ -60,6 +60,71 @@ units:
       write: [scripts/tracker.mjs, scripts/run-manifest.mjs, scripts/digest.mjs, scripts/lib/plan-outcome.mjs, scripts/tracker-outcome.test.mjs, scripts/run-manifest.test.mjs, scripts/lib/plan-outcome.test.mjs, scripts/digest.test.mjs]
     arch: [ARCH-TRACKER-17, ARCH-TRACKER-01, ARCH-TRACKER-07, ARCH-PLAN-09]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 4
+    scope_id: followup-purge-nonstring-sid
+    project: .
+    depends_on: [s3-outcome-family-sync]
+    module: tracker.mjs purgePlan session_id type check
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/tracker-purge.test.mjs]   # tracker.mjs: read 645-692 (anySessionAutoActive, purgePlan) only; core.mjs: grep -n "sidOf\|autoMarkerFile\|function autoActive" and read those lines only
+      docs: [docs/architecture/tracker.rules.md, docs/architecture/safety.rules.md]
+      write: [scripts/tracker.mjs, scripts/tracker-purge.test.mjs]
+    arch: [ARCH-TRACKER-19, ARCH-SAFETY-17]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 5
+    scope_id: followup-purge-manifest-rm-quiet
+    project: .
+    depends_on: [followup-purge-nonstring-sid]
+    module: tracker.mjs purgePlan manifest removal as bookkeeping
+    language: javascript
+    security: normal
+    scope:
+      read: [scripts/tracker-purge.test.mjs, scripts/run-manifest.mjs]   # tracker.mjs: read 340-372 (manifestQuietly) and 660-692 (purgePlan) only
+      docs: [docs/architecture/tracker.rules.md]
+      write: [scripts/tracker.mjs, scripts/tracker-purge.test.mjs]
+    arch: [ARCH-TRACKER-19, ARCH-TRACKER-01]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 6
+    scope_id: followup-transition-origin
+    project: .
+    depends_on: [followup-purge-manifest-rm-quiet]
+    module: tracker.mjs transition accepts an optional validated origin
+    language: javascript
+    security: normal
+    scope:
+      read: [scripts/lib/plan-outcome.mjs, scripts/tracker-outcome.test.mjs, scripts/tracker.test.mjs]   # tracker.mjs: read 17-130 (statuses, validation) and 374-420 (writeTransition) only
+      docs: [docs/architecture/tracker.rules.md]
+      write: [scripts/tracker.mjs, scripts/tracker-outcome.test.mjs]
+    arch: [ARCH-TRACKER-17, ARCH-TRACKER-02]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 7
+    scope_id: followup-manifest-unindexed-outcome
+    project: .
+    depends_on: [followup-transition-origin]
+    module: run manifest carries the outcome for an unindexed slug; digest comment
+    language: javascript
+    security: normal
+    scope:
+      read: [scripts/run-manifest.mjs, scripts/run-manifest.test.mjs, scripts/lib/plan-outcome.mjs, scripts/digest.mjs]
+      docs: [docs/architecture/tracker.rules.md]
+      write: [scripts/run-manifest.mjs, scripts/run-manifest.test.mjs, scripts/digest.mjs]
+    arch: [ARCH-TRACKER-17, ARCH-TRACKER-01]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 8
+    scope_id: followup-ancestor-resync-coverage
+    project: .
+    depends_on: [followup-manifest-unindexed-outcome]
+    module: ancestor manifest re-sync coverage (chain, rows-less ancestor, cycle guard)
+    language: javascript
+    security: normal
+    scope:
+      read: [scripts/tracker-outcome.test.mjs, scripts/run-manifest.mjs, scripts/lib/plan-index.mjs, scripts/lib/fixture-root.mjs]   # tracker.mjs: read 340-372 (manifestQuietly) only
+      docs: [docs/architecture/tracker.rules.md, docs/architecture/plan.rules.md]
+      write: [scripts/tracker-outcome.test.mjs, scripts/tracker.mjs, CHANGELOG.md]
+    arch: [ARCH-TRACKER-01, ARCH-TRACKER-17]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
 # Plan: fix scrutinise findings on run-outcome-clarity
@@ -174,14 +239,73 @@ Depends on: s2-purge-fail-closed
 - [ ] 3.4 `scripts/digest.mjs:49`: change `loadIndex(context.root)` to `loadIndex(mainCheckoutRoot(context.root))`. Test in `digest.test.mjs`: digest run with a linked-worktree root reads the main checkout's plan docs.
   → accept: red before, green after; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS.
 
-## Follow-up (PENDING, flagged, not driven)
+### Follow-up units (promoted 2026-12-05 by `/craftsman:auto`; owner decisions recorded)
 
-- **followup-transition-origin** (S2): `transition` carries an optional `origin` (`plan` | `follow-up`, validated) onto the event, additive per ARCH-TRACKER-02, so `classifyRow`'s origin path is reachable. This adds a new input surface to the tracker CLI, so it waits for an owner decision.
+Decisions (owner, 2026-12-05, `/craftsman:auto` Phase A):
+- **origin:** `transition` accepts an optional, validated `origin` (`plan` | `follow-up`). Callers keep the `followup-` prefix, and no command docs change.
+- **unindexed manifest:** the manifest carries the outcome for an unindexed slug, so all three views agree. This matches ARCH-TRACKER-17 as written, with no rule change.
+- **rows-less ancestor:** keep its `runs/<ancestor>.json` (family outcome, `features: []`) and test it.
+- **purge manifest removal (repo convention, not asked):** derived writes are bookkeeping that never fails the ledger write (`manifestQuietly`, `syncQuietly`), so the removal stays inside the lock with its own try/catch.
 
-- **followup-purge-nonstring-sid** (R2-S1): `bare = typeof session_id !== "string" || !session_id.trim()`, with `false` and `0` added to the `tracker-purge.test.mjs` refusal loop.
-- **followup-purge-manifest-rm-quiet** (R2-S2): make the manifest removal bookkeeping, either with try/catch or by moving it after `logEvent`.
-- **followup-manifest-unindexed-outcome** (R2-S3, R2-S4): gate the manifest `outcome` only on `index` (or document the exception in ARCH-TRACKER-17), and fix the digest comment.
-- **followup-ancestor-resync-coverage** (R2-S5): add an epic/story fixture, and decide whether an ancestor with no rows gets a manifest.
+Every unit follows the same rules as above: no file-removal commands, scratch files under the job tmp dir only, and never `tracker.mjs purge` on the real repo.
+
+### Step 4 — followup-purge-nonstring-sid (javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: s3-outcome-family-sync
+
+- [ ] 4.1 `purgePlan` (`scripts/tracker.mjs:668`): `const bare = typeof input.session_id !== "string" || !input.session_id.trim();`, so any non-string `session_id` (`false`, `0`, `{}`, `null`) takes the any-session check.
+  → accept: 4.2 green.
+- [ ] 4.2 `scripts/tracker-purge.test.mjs:175`: the no-session_id refusal loop also covers `false`, `0` and `{}`. Each is refused while another session's marker is active.
+  → accept: red before 4.1 (`false` and `0` proceed), green after. The existing purge tests are unchanged and green.
+- [ ] 4.3 `anySessionAutoActive`'s comment (`scripts/tracker.mjs:647`) states that it lists session names under both roots, but `autoActive` reads markers only from `STATE_DIR` (`scripts/lib/core.mjs` `autoMarkerFile`).
+  → accept: comment only; no behaviour change.
+
+### Step 5 — followup-purge-manifest-rm-quiet (javascript, normal)
+Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
+Depends on: followup-purge-nonstring-sid
+
+- [ ] 5.1 `purgePlan` (`scripts/tracker.mjs:684`): wrap the manifest `fs.rmSync` in `try { … } catch { /* derived; the next sync regenerates or ignores it */ }`, still inside the lock.
+  → accept: 5.2 green.
+- [ ] 5.2 `scripts/tracker-purge.test.mjs`: in a fixture whose `.craftsman/runs/<slug>.json` is a non-empty **directory** (so `rmSync` without `recursive` throws), the purge succeeds. The plan's rows are gone, `tracker_purged` is logged, and the result lists the purged units.
+  → accept: red before 5.1 (purge throws after the ledger rewrite and logs no `tracker_purged`), green after.
+
+### Step 6 — followup-transition-origin (javascript, normal)
+Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
+Depends on: followup-purge-manifest-rm-quiet
+
+- [ ] 6.1 `writeTransition` (`scripts/tracker.mjs:374`) accepts an optional `input.origin`. Only `"plan"` or `"follow-up"` is allowed; anything else throws `origin must be "plan" or "follow-up"`. A valid value is stored on the event, and a later event without `origin` carries the previous one forward, as `scope_id` does. `renderBlock` output does not change (ARCH-TRACKER-02).
+  → accept: 6.2 green; `tracker.test.mjs` is unchanged and green.
+- [ ] 6.2 `scripts/tracker-outcome.test.mjs`:
+  - a row registered with `origin:"follow-up"` whose unit is in the planned ids counts as a follow-up in `tracker.mjs outcome`;
+  - a row with `origin:"plan"` named `followup-x` counts as planned;
+  - an invalid origin is refused and the ledger is unchanged;
+  - origin survives a later transition that omits it.
+  → accept: red before 6.1, green after.
+
+### Step 7 — followup-manifest-unindexed-outcome (javascript, normal)
+Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
+Depends on: followup-transition-origin
+
+- [ ] 7.1 `buildManifest` (`scripts/run-manifest.mjs:63`) adds the `outcome` key whenever an index loaded (`index` truthy), not only when the slug is indexed. An unindexed slug is a family of one (`slugOutcome`), as in `tracker.mjs outcome` and digest. With no index, the key is still omitted.
+  → accept: 7.2 green; existing run-manifest tests unchanged and green.
+- [ ] 7.2 `scripts/run-manifest.test.mjs`: for a slug with rows but no plan doc, `buildManifest` with a loaded index has an `outcome` equal to `slugOutcome(slug, rows, index)`. With `index = null`, there is no `outcome` key.
+  → accept: red before 7.1, green after.
+- [ ] 7.3 `scripts/digest.mjs:44-45`: the comment states that only an index that will not load keeps the plain percent line, and that an unindexed plan reports as a family of one.
+  → accept: comment only.
+
+### Step 8 — followup-ancestor-resync-coverage (javascript, normal)
+Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
+Depends on: followup-manifest-unindexed-outcome
+
+- [ ] 8.1 `scripts/tracker-outcome.test.mjs`, on a fixture with epic E, story S (`parent: E`) and feature F (`parent: S`), each with a plan doc and only F holding rows:
+  - a transition on F writes `runs/S.json` and `runs/E.json`;
+  - `runs/E.json` has `features: []` and an `outcome` equal to `tracker.mjs outcome E`;
+  - adding a PENDING planned row to F moves E's manifest outcome from delivered to open.
+  → accept: green. If the test exposes a defect in `manifestQuietly` (`scripts/tracker.mjs:352-371`), fix it there, keeping a red-before note.
+- [ ] 8.2 Parent cycle: `loadIndex` refuses a parent cycle (`scripts/lib/plan-index.mjs:182-187`), so `manifestQuietly`'s `seen` guard is defence in depth. Test that on a fixture whose plan docs form a cycle (A's parent B, B's parent A), a transition on A still succeeds (fail open). A's manifest is written without an `outcome` key, and no ancestor manifest is written.
+  → accept: green within the default test timeout.
+- [ ] 8.3 `CHANGELOG.md`: edit the existing `[Unreleased]` "**Derived run outcome**" bullet to mention, in one clause, the optional validated `origin` on transitions and that ancestor manifests stay current. Do not add a new bullet.
+  → accept: one bullet edited; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
 
 ## Verification background
 
