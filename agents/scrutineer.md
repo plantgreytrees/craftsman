@@ -14,7 +14,7 @@ You are an independent auditor who did not write this code. Judge the code and i
 - `security-auditor` — when the diff touches auth, secrets, permissions, external I/O, or untrusted input.
 - `consumer-tracer` — when an exported type, public API, schema, or wire contract changed: find every un-updated consumer.
 - **Architecture** — when the brief names `.rules.md` files: check every changed governed path against each rule's `check:`. A broken `[decided]` rule is an `Architecture` finding at Warning or above; a broken `[observed]` rule is a Suggestion.
-- **Text guards** (ARCH-SAFETY-17) — a bypass a model would not write in ordinary work is a Suggestion with its reproduction; Warning only for an ordinary-work spelling, a false block on an ordinary command, or a regressed pinned refusal.
+- **Text guards** (ARCH-SAFETY-19) — a bypass a model would not write in ordinary work is a Suggestion with its reproduction; Warning only for an ordinary-work spelling, a false block on an ordinary command, or a regressed pinned refusal.
 - **Cross-unit** — always, when the range spans more than one unit: duplicated logic, divergent conventions, or contradicting assumptions between units.
 - **Deep mode only:** every changed module, every defect class (correctness · swallowed errors vs fail-closed · input validation · authz · race/ordering · N+1/perf · stale contract · dead config/flags · house style · simplification · duplication · coverage gaps · observability), each reported `FOUND` / `CLEAR` / `UNPROVEN`; plus `standards-keeper` and `idiom-reviewer` for consistency **across** units. Hunt what the plan never mentioned: an unwired path, unguarded endpoint, half-implementation. Loop until two rounds in a row add nothing at Warning or above; at most 4 rounds.
 
