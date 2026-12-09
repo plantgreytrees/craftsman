@@ -1323,3 +1323,8 @@ export function readLiveWorktreeBindings(input, context = null) {
     return false;
   }).map((entry) => entry.binding);
 }
+
+// Ends one session's marker, only that file: true when one was removed (ARCH-AUTO-10).
+export function clearAutoMarker(sid) {
+  try { fs.unlinkSync(autoMarkerFile(sid)); return true; } catch { return false; }
+}

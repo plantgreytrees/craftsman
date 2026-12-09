@@ -33,6 +33,15 @@ test("auto.md: Phase A asks every open decision up front and never defaults one 
   assert.match(section(auto, "## Phase C — Ask again"), /one consolidated `AskUserQuestion` round[\s\S]*PARKED row's decision/);
 });
 
+test("auto.md: Phase C ends the /auto marker through auto-end.mjs before it builds the AskUserQuestion round (ARCH-AUTO-10)", () => {
+  const again = section(auto, "## Phase C — Ask again");
+  const end = again.indexOf("scripts/auto-end.mjs");
+  assert.ok(end >= 0, "Phase C names auto-end.mjs");
+  assert.match(again, /printf '%s' '\{"session_id":"<id>"\}' \| node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/auto-end\.mjs"/);
+  assert.ok(end < again.indexOf("build the round"), "the marker ends before the round is built");
+  assert.ok(end < again.indexOf("AskUserQuestion"), "the marker ends before the AskUserQuestion round");
+});
+
 test("auto.md: Phase C builds its round from ledger decisions; the runner parks through tracker.mjs with one (ARCH-TRACKER-03, LAND-06)", () => {
   const again = section(auto, "## Phase C — Ask again");
   assert.match(again, /build the round from the ledger, not from memory: `tracker\.mjs` `status`/);
