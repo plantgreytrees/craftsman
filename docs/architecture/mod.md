@@ -32,7 +32,7 @@ flowchart LR
 | id | decision | why | rejected alternatives |
 |---|---|---|---|
 | ARCH-MOD-01 | Launch, observe and draw only | Mods are unsandboxed; enforcement stays in auditable hooks | A mod that approves tool calls |
-| ARCH-MOD-02 | Auto-launch, with a fallback chain | User: fully hands-off; both mechanisms are unproven, so the spike decides | One-key launch only |
+| ARCH-MOD-02 | Auto-launch, with a fallback chain; the one-key /auto-go hint only while this session’s /auto marker is live (2026-12-09) | User: fully hands-off; both mechanisms are unproven, so the spike decides | One-key launch only |
 | ARCH-MOD-03 | Telemetry through `events.jsonl` | One stream that `stats` already reads | A separate `telemetry.jsonl` |
 | ARCH-MOD-04 | Feature-detect support at runtime | Versions and plans differ | Version string checks |
 | ARCH-MOD-05 | `claude plugin test`, skipped when unsupported | The only mod test harness | — |
