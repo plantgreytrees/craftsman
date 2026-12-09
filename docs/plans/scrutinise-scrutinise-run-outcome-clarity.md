@@ -47,6 +47,19 @@ units:
       write: [scripts/tracker.mjs, scripts/tracker-outcome.test.mjs]
     arch: [ARCH-TRACKER-17, ARCH-TRACKER-19, ARCH-AUTO-12]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 3
+    scope_id: r3-origin-marker-lifetime
+    project: .
+    depends_on: [r2-origin-auto-active]
+    module: /auto clears its own marker at Phase C so the origin refusal ends with the run
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/tracker-outcome.test.mjs, scripts/auto-command.test.mjs]   # core.mjs: read 340-410 only; orchestrate-scope-guard.mjs: read 140-160 only; tracker.mjs: read 380-392 only
+      docs: [docs/architecture/auto.rules.md, docs/architecture/state.rules.md, docs/architecture/tracker.rules.md, docs/architecture/slim.rules.md]
+      write: [scripts/lib/core.mjs, scripts/auto-end.mjs, scripts/auto-end.test.mjs, commands/auto.md, scripts/auto-command.test.mjs]
+    arch: [ARCH-AUTO-10, ARCH-AUTO-12, ARCH-TRACKER-17, ARCH-STATE-02, ARCH-SLIM-08]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
 # Plan: an autonomous run cannot re-tag a row's origin
@@ -148,6 +161,27 @@ Depends on: r1-origin-autonomous
   → accept: red before 2.1, green after. Reuse `tracker-purge.test.mjs`'s marker-fixture pattern; never write into the real sessions dir.
 - [ ] 2.3 `scripts/tracker-outcome.test.mjs`: a transition with `autonomous: "true"` or `1` together with `origin` throws, and the ledger is byte-identical.
   → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS.
+
+### Step 3 — r3-origin-marker-lifetime (javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: r2-origin-auto-active
+
+Owner decision 2026-12-09 (R3-W1, option a): the `/auto` marker ends with the run's unattended part. Phase C clears it, so ARCH-TRACKER-17's fix for `not determined` (setting `origin` on the open row) works from Phase C on. The next `/craftsman:auto` pass writes the marker again (`orchestrate-scope-guard.mjs:153`).
+
+- [ ] 3.1 `scripts/lib/core.mjs`: `clearAutoMarker(sid)` removes only `autoMarkerFile(sid)`, best-effort; it returns whether a marker was removed and never touches another session's dir.
+  → accept: 3.3 green.
+- [ ] 3.2 `scripts/auto-end.mjs`: reads `{session_id}` JSON on stdin, calls `clearAutoMarker(sidOf(input))` and prints `{ended: true|false}`.
+  - A missing or blank `session_id` is refused (non-zero exit), never an "every session" clear.
+  - It writes nothing else.
+  → accept: 3.3 green.
+- [ ] 3.3 `scripts/auto-end.test.mjs`, in child processes whose `CLAUDE_PROJECT_DIR` is a fixture and with markers written only under the fixture:
+  - ending session S removes S's marker and leaves another session's marker in place;
+  - a missing or blank `session_id` exits non-zero and removes nothing;
+  - after S ends, a transition from S that sets `origin` (an r2 refusal before) proceeds;
+  - ending with no marker reports `ended: false`.
+  → accept: red before 3.1/3.2, green after.
+- [ ] 3.4 `commands/auto.md` Phase C: the first step, before the round is built, ends the marker with `printf '%s' '{"session_id":"<id>"}' | node "${CLAUDE_PLUGIN_ROOT}/scripts/auto-end.mjs"` (ARCH-AUTO-10: the marker lasts while the run is active). `scripts/auto-command.test.mjs` asserts that Phase C names `auto-end.mjs` before the AskUserQuestion round.
+  → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
 
 ## Follow-up (PENDING, flagged, not driven)
 
