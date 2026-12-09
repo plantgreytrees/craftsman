@@ -445,3 +445,88 @@ test("the gap line and the docker detail read as before, and the project block s
     assert.equal(JSON.stringify(sm.projectSettingsBlock(["github.com"])).includes("docker"), false);
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
+
+// ARCH-SAFETY-20: settingsNotices names leftover rm asks and top-level sandbox keys, in every scope read, and changes nothing.
+const noticesOf = (s) => sm.settingsNotices({ root: s.dirs.root, userDir: s.dirs.user, managedDirs: [s.dirs.managed] });
+const userFile = (s) => path.join(s.dirs.user, "settings.json");
+const projectFile = (s) => path.join(s.dirs.root, ".claude", "settings.json");
+
+test("settingsNotices: an rm ask in the user file and one in the project file each give an rm-ask notice naming their file", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { permissions: { ask: ["Bash(rm -rf *)"] } });
+    s.put(projectFile(s), { permissions: { ask: ["Bash(rm *)"] } });
+    const notices = noticesOf(s);
+    assert.deepEqual(notices.map((n) => [n.file, n.kind]), [[userFile(s), "rm-ask"], [projectFile(s), "rm-ask"]]);
+    assert.ok(notices[0].detail.includes("Bash(rm -rf *)"));
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("settingsNotices: Bash(rm -r *), Bash(rm:*) and a padded entry are rm asks; a non-rm ask and a non-string are not", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { permissions: { ask: ["Bash(rm -r *)", "Bash(rm:*)", "  Bash(rm -f x)", "Bash(sudo *)", "Bash(git rm *)", "Read(.env)", 7, null] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.detail.match(/Bash\(rm[^)]*\)/)?.[0]), ["Bash(rm -r *)", "Bash(rm:*)", "Bash(rm -f x)"]);
+    s.put(userFile(s), { permissions: { ask: ["Bash(sudo *)", "Bash(git push --force *)"] } });
+    assert.deepEqual(noticesOf(s), []);
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("settingsNotices: each of autoAllowBashIfSandboxed, filesystem and excludedCommands at the top level is a misplaced-sandbox-key notice", () => {
+  const s = scopes();
+  try {
+    for (const key of ["autoAllowBashIfSandboxed", "filesystem", "excludedCommands"]) {
+      s.put(projectFile(s), { [key]: key === "autoAllowBashIfSandboxed" ? true : key === "filesystem" ? { allowWrite: ["/tmp/x"] } : ["docker *"] });
+      const notices = noticesOf(s);
+      assert.equal(notices.length, 1, key);
+      assert.deepEqual([notices[0].file, notices[0].kind], [projectFile(s), "misplaced-sandbox-key"]);
+      assert.ok(notices[0].detail.includes(key), key);
+    }
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("settingsNotices: the same keys under sandbox are in place and give no notice; a managed file is read too", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, filesystem: { allowWrite: ["/tmp/x"] }, excludedCommands: ["docker *"] } });
+    assert.deepEqual(noticesOf(s), []);
+    s.put(path.join(s.dirs.managed, "managed-settings.json"), { permissions: { ask: ["Bash(rm -rf *)"] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.kind), ["rm-ask"]);
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("settingsNotices: runs with the sandbox off, and an unreadable or malformed file gives [] without throwing", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { sandbox: { enabled: false }, permissions: { ask: ["Bash(rm *)"] } });
+    assert.equal(noticesOf(s).length, 1);
+    s.put(userFile(s), "{ broken");
+    s.put(projectFile(s), "[1, 2]");
+    assert.deepEqual(noticesOf(s), []);
+    fs.rmSync(userFile(s)); fs.mkdirSync(userFile(s)); // a directory where the file should be
+    assert.deepEqual(noticesOf(s), []);
+    assert.deepEqual(sm.settingsNotices({ root: path.join(s.base, "none"), userDir: path.join(s.base, "none"), managedDirs: [path.join(s.base, "none")] }), []);
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("renderSettingsNotices: one line per notice naming the file and what to do, and an empty string for none", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { autoAllowBashIfSandboxed: true, permissions: { ask: ["Bash(rm -rf *)"] } });
+    const lines = sm.renderSettingsNotices(noticesOf(s)).split("\n");
+    assert.equal(lines.length, 2);
+    assert.ok(lines.every((line) => line.includes(userFile(s))));
+    assert.match(lines[0], /prompts on every recursive delete, even sandboxed and in auto mode; remove it yourself once the sandbox is on/);
+    assert.match(lines[1], /has no effect at the top level; move it under "sandbox" yourself/);
+    for (const none of [[], undefined, null]) assert.equal(sm.renderSettingsNotices(none), "");
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
+test("mergeSettings: a file with an rm ask and misplaced keys keeps them all and adds nothing under them (ARCH-SAFETY-12)", () => {
+  const current = JSON.stringify({ autoAllowBashIfSandboxed: true, permissions: { ask: ["Bash(rm -rf *)"] } }, null, 2);
+  const next = JSON.parse(sm.mergeSettings(current).next);
+  assert.equal(next.autoAllowBashIfSandboxed, true);
+  assert.ok(next.permissions.ask.includes("Bash(rm -rf *)"));
+  assert.equal(next.sandbox.filesystem, undefined);
+  assert.equal(next.filesystem, undefined);
+});
