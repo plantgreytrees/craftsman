@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { baseRefs, freshBranch, listWorktrees, lockOwnerAlive, sweep } from "./worktree-sweep.mjs";
+import { FRESH_KEEP_REASON, baseRefs, freshBranch, listWorktrees, lockOwnerAlive, sweep } from "./worktree-sweep.mjs";
 
 function git(root, args) {
   const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
@@ -375,22 +375,63 @@ test("worktree-sweep: an absent, negative or non-numeric freshBranchDays means 7
   } finally { cleanup(root); }
 });
 
+// One commit made on main outside any fresh branch and pushed, so origin/main is ahead of where a fresh branch started.
+function advanceOrigin(root, name) {
+  fs.writeFileSync(path.join(root, `${name}.txt`), `${name}\n`);
+  git(root, ["add", "."]);
+  git(root, ["commit", "-q", "-m", `advance ${name}`]);
+  git(root, ["push", "-q", "origin", "main"]);
+}
+const reflogSubjects = (root, branch) => git(root, ["reflog", "show", "--format=%gs", `refs/heads/${branch}`]).split("\n");
+
 test("worktree-sweep: branch -f to the base tip keeps a fresh branch fresh; a commit does not", () => {
   const root = fixture();
   try {
     git(root, ["branch", "spare"]);
+    advanceOrigin(root, "one");
     git(root, ["branch", "-f", "spare", "origin/main"]);
+    assert.match(reflogSubjects(root, "spare")[0], /^branch: Reset to/, "the force really moved the branch");
     assert.equal(freshBranch(root, "spare", 7), true, "created, then forced to the base: still no commit of its own");
     const wt = path.join(root, ".worktrees", "moved");
     git(root, ["worktree", "add", "-q", wt, "spare"]);
     const entry = byName(listWorktrees(root))["moved"];
-    assert.equal(entry.keep_reason, "no commits of its own yet");
+    assert.equal(entry.keep_reason, FRESH_KEEP_REASON);
     fs.writeFileSync(path.join(wt, "w.txt"), "w\n");
     git(wt, ["add", "."]);
     git(wt, ["commit", "-q", "-m", "w"]);
     assert.equal(freshBranch(root, "spare", 7), false);
     git(wt, ["reset", "-q", "--hard", "HEAD~1"]);
     assert.equal(freshBranch(root, "spare", 7), false, "the commit entry stays in the reflog after a reset");
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: reset --hard to an advanced base in a fresh worktree keeps the branch fresh", () => {
+  const root = fixture();
+  try {
+    const wt = addWorktree(root, "resetting", { fresh: true });
+    advanceOrigin(root, "two");
+    git(wt, ["reset", "-q", "--hard", "origin/main"]);
+    assert.ok(reflogSubjects(root, "worktree-resetting").some((subject) => /^reset:/.test(subject)), "a reset: entry is in the reflog");
+    assert.equal(freshBranch(root, "worktree-resetting", 7), true);
+    assert.equal(byName(listWorktrees(root))["resetting"].keep_reason, FRESH_KEEP_REASON);
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: a fresh branch renamed with branch -m or copied with branch -c is still fresh", () => {
+  const root = fixture();
+  try {
+    const wt = addWorktree(root, "fresh", { fresh: true });
+    git(root, ["branch", "-m", "worktree-fresh", "worktree-fresh2"]);
+    assert.match(reflogSubjects(root, "worktree-fresh2")[0], /^Branch: renamed/, "git's capitalised subject");
+    assert.equal(freshBranch(root, "worktree-fresh2", 7), true);
+    const entry = byName(listWorktrees(root))["fresh"];
+    assert.equal(entry.branch, "worktree-fresh2");
+    assert.equal(entry.keep_reason, FRESH_KEEP_REASON);
+    assert.equal(entry.removable, false);
+    git(root, ["branch", "-c", "worktree-fresh2", "worktree-copy"]);
+    assert.match(reflogSubjects(root, "worktree-copy").join("\n"), /^Branch: copied/m, "git's capitalised subject");
+    assert.equal(freshBranch(root, "worktree-copy", 7), true);
+    assert.ok(fs.existsSync(wt));
   } finally { cleanup(root); }
 });
 
