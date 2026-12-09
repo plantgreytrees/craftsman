@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: scrutinise-run-outcome-clarity
 classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
-tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test, TRACKER#r4-marker-end-keeps-force-block, TRACKER#followup-auto-end-gate, TRACKER#followup-auto-end-cross-cwd]
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test, TRACKER#r4-marker-end-keeps-force-block, TRACKER#followup-auto-end-gate, TRACKER#followup-auto-end-cross-cwd, TRACKER#r5-finish-stop-condition, TRACKER#followup-auto-force-lifetime, TRACKER#followup-auto-go-after-end]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -73,6 +73,19 @@ units:
       write: [scripts/lib/core.mjs, scripts/auto-end.mjs, scripts/auto-end.test.mjs, commands/auto.md, scripts/auto-command.test.mjs, scripts/pre-guard.mjs]
     arch: [ARCH-AUTO-10, ARCH-AUTO-12, ARCH-LAND-31, ARCH-SAFETY-17, ARCH-STATE-02, ARCH-SLIM-08]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 5
+    scope_id: r5-finish-stop-condition
+    project: .
+    depends_on: [r4-marker-end-keeps-force-block]
+    module: /auto Finish keeps ARCH-AUTO-12's stop condition; Phase C stops on an auto-end failure
+    language: markdown
+    security: low
+    scope:
+      read: [docs/architecture/auto.rules.md]
+      docs: [docs/architecture/auto.rules.md, docs/architecture/slim.rules.md]
+      write: [commands/auto.md, scripts/auto-command.test.mjs]
+    arch: [ARCH-AUTO-03, ARCH-AUTO-10, ARCH-AUTO-12, ARCH-SLIM-08]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [], guards: [], mcp: [] }
 ---
 
 # Plan: an autonomous run cannot re-tag a row's origin
@@ -89,8 +102,20 @@ units:
 | 2 | 2026-12-05 | 0 | 1 | 2 | isolated — r1's 3 criteria MET; its guard trusts a flag the runner does not send |
 | 3 | 2026-12-05 | 0 | 1 | 3 | isolated — r2's 3 criteria MET (RED reproduced); refusal outlives the run → owner decision pending |
 | 4 | 2026-12-09 | 0 | 2 | 4 | isolated — r3's 3 criteria MET; marker end also lifted the force block, and a looped pass has no marker |
+| 5 | 2026-12-09 | 0 | 1 | 5 | isolated — r4's 3 criteria MET (RED reproduced); Finish lost the "until delivered" stop |
 
-## Round 4 findings (latest; verified at file:line by root)
+## Round 5 findings (latest; verified at file:line by root)
+
+Range `0e9821a..572a1c3`. Floor at `4cf7cce`: 2153/2153 tests, lint PASS, size policy PASS.
+
+- **R5-W1 [Warning][Architecture]** `commands/auto.md:35`, `scripts/auto-command.test.mjs:80`: Finish no longer states the loop's stop condition (ARCH-AUTO-12), and the test asserts it is absent. Fixed by `r5-finish-stop-condition`.
+- **R5-S1** `auto.md:31`: Phase C does not say what a non-zero `auto-end` exit means. Folded into r5 (5.2).
+- **R5-S2** `core.mjs:406-407`: after Finish, `auto-force` holds the force block until rows land or 24 h pass, follow-up rows included. → PENDING `followup-auto-force-lifetime`, together with S4.
+- **R5-S3** `commands/auto-go.md:11`: `/auto-go` can launch a goal after Phase C ended the marker. It fails closed, as a stall. → PENDING `followup-auto-go-after-end`.
+- **R5-S4** `auto-end.test.mjs`: no test for `auto-force` expiry, a null-plan copy, a pre-guard end-to-end refusal, or a write-before-unlink failure. → `followup-auto-force-lifetime`.
+- **R5-S5** `auto-command.test.mjs:80`: indentation. Folded into r5 (5.3).
+
+## Round 4 findings (verified at file:line by root)
 
 Range `9a307b3..ff197ff`. Floor at `ff197ff`: 2140/2140 tests, lint PASS, size policy PASS, ledger hash unchanged across the run.
 
@@ -233,6 +258,22 @@ Round-4 W1 and W2 (verified by root). Ending the marker at Phase C (owner decisi
   - Finish: replace "Repeat B–C until the outcome is delivered" with: every next pass starts with `/craftsman:auto <slug>`, which writes the marker again, never straight at Phase B.
   - Phase C: `ended:false` while `tracker.mjs` still refuses `origin` means stop and report.
   - `scripts/auto-command.test.mjs` asserts both.
+  → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
+
+### Step 5 — r5-finish-stop-condition (markdown, low)
+Tooling: implementer implementer · gates code-reviewer
+Depends on: r4-marker-end-keeps-force-block
+
+Round-5 W1 (verified by root). r4's Finish rewrite dropped "until the outcome is delivered", the stop condition ARCH-AUTO-12 decides. Plan step 4.4 asked for that replacement, which was the plan's error. `commands/auto.md` is at 4559 of its 4561-byte budget (ARCH-SLIM-17), so trim wording elsewhere in the file without changing meaning.
+
+- [ ] 5.1 `commands/auto.md` Finish: prompt to continue only until `tracker.mjs outcome <slug>` reads `delivered`; follow-up rows never hold it. Every next pass still starts with `/craftsman:auto <slug>`, never straight at Phase B.
+  → accept: 5.3 green.
+- [ ] 5.2 `commands/auto.md` Phase C: a non-zero exit from `auto-end.mjs` also means stop and report, alongside `ended:false` while `origin` is still refused.
+  → accept: 5.3 green.
+- [ ] 5.3 `scripts/auto-command.test.mjs`:
+  - replace the `doesNotMatch` on the old sentence with a positive match on "until the outcome is `delivered`" in Finish;
+  - assert the Phase C non-zero-exit clause;
+  - re-indent line 80 to 2 spaces.
   → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
 
 ## Follow-up (PENDING, flagged, not driven)
