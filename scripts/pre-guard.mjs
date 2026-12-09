@@ -1895,8 +1895,8 @@ function safetyKeysChanged(current, next, relPath) {
   try { before = JSON.parse(current); } catch { /* an unreadable current file counts as empty */ }
   return JSON.stringify(safetyProjection(relPath, before)) !== JSON.stringify(safetyProjection(relPath, after));
 }
-function denySelfDisable(what, advice) {
-  logEvent({ ms: Date.now() - T0, ev: "selfguard", sid: sidOf(input), what, result: "blocked" });
+function denySelfDisable(what, advice, extra) {
+  logEvent({ ms: Date.now() - T0, ev: "selfguard", sid: sidOf(input), what, result: "blocked", ...extra });
   process.stderr.write(
     `craftsman: ${what} is blocked: ` +
     (advice || `craftsman's own guards cannot be switched off or rewritten by a tool call. ` +
@@ -1919,8 +1919,11 @@ if (tool === "Bash" && command) {
   const concrete = allHits.filter((h) => !h.startsWith("(")).map((h) => h.replace(/^redirect:/, ""));
   // A "(...)" hit means the parser gave up on part of the command (a subshell, a construct it cannot read): what it
   // writes is unknown. Fail closed when such a command can write and also names craftsman state.
-  if (allHits.some((h) => h.startsWith("(")) && (command.includes(">") || WRITE_TEXT.test(command.replace(/['"\\]/g, "")) || WRITE_ANY_TEXT.test(command.replace(/['"\\]/g, ""))) && namesProtected(command)) {
-    denySelfDisable("a command the guard cannot read that writes and names craftsman state");
+  const bare = command.replace(/['"\\]/g, ""), unreadable = allHits.find((h) => h.startsWith("("));
+  // ARCH-SAFETY-21: the event holds the parser's reason, the first condition that made it a write, and the command head; never the command text.
+  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? "writer-word" : WRITE_ANY_TEXT.test(bare) ? "removal-word" : "";
+  if (unreadable && wrote && namesProtected(command)) {
+    denySelfDisable("a command the guard cannot read that writes and names craftsman state", undefined, { reason: unreadable, wrote, head: commandHead(command) });
   }
   if (never && verb) denySelfDisable("a command that writes a craftsman grant, marker or off flag");
   for (const hit of concrete) {
