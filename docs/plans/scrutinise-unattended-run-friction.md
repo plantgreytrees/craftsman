@@ -1,28 +1,28 @@
 ---
 slug: scrutinise-unattended-run-friction
-goal: A forced worktree or branch delete whose git directory the guard cannot read is refused when it names a worktree folder, and the guard's measurement labels and notices say what they mean.
+goal: A forced worktree or branch delete whose git directory the guard cannot read is refused when it names a worktree folder, a home-relative git directory is read correctly, and the guard's measurement labels and notices match their rules.
 level: feature
 parent: unattended-run-friction
 priority: P2
 idea: docs/ideas/unattended-run-friction.md
-classification: in-scope — scrutinise round 1 of unattended-run-friction (isolated scrutineer, ESCALATE)
-tracker_rows: [delete-guard-unknown-dir]
+classification: in-scope — scrutinise rounds 1 and 2 of unattended-run-friction (isolated scrutineer, ESCALATE)
+tracker_rows: [delete-guard-unknown-dir, delete-guard-home-dir]
 guards:
   blast_radius: done
   completeness_sweep: done
   blind_rederivation: skipped(config:never)
-  strategist: skipped(one fix unit taken from the scrutineer's findings; no decomposition choice to make)
+  strategist: skipped(one fix unit per round, taken from the scrutineer's findings; no decomposition choice to make)
   plan_reviewer: skipped(root-only agent mode; criteria derived from the findings and the rules' check: fields)
 coverage:
   contract:      N/A(no export added or removed; worktreeDeleteVerdict, settingsNotices and denySelfDisable keep their signatures)
   data:          N/A(no stored schema; the selfguard event keeps its three `wrote` values)
   config:        N/A(no config key)
-  security:      1.1-1.2 (unknown git directory fails closed when the text names a worktree folder), 1.5 (event still holds no argument text)
-  tests:         1.1, 1.3, 1.4, 1.5
-  observability: 1.5 (`wrote` label matches the verb class)
-  interface:     1.3 (fresh-branch fix text)
-  docs:          1.6 (cite: fields only); README and safety.md prose: owner sync-docs / architect; CHANGELOG: N/A(owed: [Unreleased] is at its ARCH-SLIM-08 cap)
-  rollback:      one merge commit; revert it
+  security:      2.1-2.2 (a home-relative git directory is resolved, never guessed; unknown directories still fail closed), 2.6 (hook path proven end to end)
+  tests:         2.1, 2.3, 2.4, 2.6
+  observability: 2.4 (`wrote` label matches the verb class on every branch)
+  interface:     2.3 (init notices follow ARCH-SAFETY-20's literal text)
+  docs:          2.5 (cite: fields only); safety.md stated limits: owner architect; README: owner sync-docs; CHANGELOG: N/A(owed: [Unreleased] is at its ARCH-SLIM-08 cap)
+  rollback:      one merge commit per unit; revert it
 units:
   - id: 1
     scope_id: delete-guard-unknown-dir
@@ -32,43 +32,62 @@ units:
     language: javascript
     security: high
     scope:
-      read: [scripts/lib/worktree-delete.mjs, scripts/lib/worktree-delete.test.mjs, scripts/lib/settings-merge.mjs, scripts/safety-cites.test.mjs]   # pre-guard.mjs, pre-guard.test.mjs, settings-merge.test.mjs: grep -n and read by range (ARCH-ENGINE-08)
+      read: [scripts/lib/worktree-delete.mjs, scripts/lib/worktree-delete.test.mjs, scripts/lib/settings-merge.mjs, scripts/safety-cites.test.mjs]
       docs: [docs/architecture/safety.rules.md, docs/architecture/state.rules.md]
       write: [scripts/lib/worktree-delete.mjs, scripts/lib/worktree-delete.test.mjs, scripts/pre-guard.mjs, scripts/pre-guard.test.mjs, scripts/lib/settings-merge.mjs, scripts/lib/settings-merge.test.mjs, docs/architecture/safety.rules.md]   # safety.rules.md: cite: fields only
+    arch: [ARCH-SAFETY-18, ARCH-SAFETY-19, ARCH-SAFETY-20, ARCH-SAFETY-21, ARCH-SAFETY-02, ARCH-SAFETY-03, ARCH-STATE-16, ARCH-SLIM-07]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 2
+    scope_id: delete-guard-home-dir
+    project: .
+    depends_on: [delete-guard-unknown-dir]
+    module: delete guard home-relative git directory + ARCH-SAFETY-20 literal match
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/lib/worktree-delete.mjs, scripts/lib/worktree-delete.test.mjs, scripts/lib/settings-merge.mjs, scripts/safety-cites.test.mjs]   # pre-guard.mjs, pre-guard.test.mjs, settings-merge.test.mjs: grep -n and read by range (ARCH-ENGINE-08)
+      docs: [docs/architecture/safety.rules.md, docs/architecture/state.rules.md]
+      write: [scripts/lib/worktree-delete.mjs, scripts/lib/worktree-delete.test.mjs, scripts/pre-guard.mjs, scripts/pre-guard.test.mjs, scripts/lib/settings-merge.mjs, scripts/lib/settings-merge.test.mjs, scripts/safety-cites.test.mjs, docs/architecture/safety.rules.md]   # safety.rules.md: cite: fields only
     arch: [ARCH-SAFETY-18, ARCH-SAFETY-19, ARCH-SAFETY-20, ARCH-SAFETY-21, ARCH-SAFETY-02, ARCH-SAFETY-03, ARCH-STATE-16, ARCH-SLIM-07]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
 # Scrutinise fixes: unattended-run-friction
 
-Rolling summary: round 1 (2026-12-09) found 0 Critical, 1 Warning, 7 Suggestions; none disputed. Five are fixed by the unit below; two are flagged follow-ups.
+Rolling summary: round 1 (2026-12-09) found 0 Critical, 1 Warning, 7 Suggestions; unit 1 fixed five and merged as 60af75a. Round 2 (2026-12-09, range cfb814a..60af75a) found 0 Critical, 2 Warnings, 5 Suggestions; none disputed. Unit 2 fixes both Warnings and three Suggestions; two Suggestions are stated limits for safety.md (owner: architect). Round 1's tasks are in git history (cfb814a).
 
 ### Step 1 — delete-guard-unknown-dir (., javascript, high)
 Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
 Depends on: none
-- [ ] 1.1 RED first, in `scripts/lib/worktree-delete.test.mjs` on the existing real git fixtures: with a dirty linked worktree `.worktrees/u` and an unmerged branch, assert `worktreeDeleteVerdict` refuses `cd "$P" && git worktree remove --force .worktrees/u`, `git -C "$P" worktree remove --force .worktrees/u`, `cd "$P" && git branch -D <unmerged>` and `git -C "$P" branch -D <unmerged>`; assert `cd "$P" && git branch -D <merged-with-own-commit>` returns null (judged against root); assert `cd "$P" && git worktree remove --force other/dir` (no worktree folder named, no linked worktree path in the text) returns null (stated limit, ARCH-SAFETY-18). → accept: the four refused rows fail before 1.2.
-- [ ] 1.2 In `scripts/lib/worktree-delete.mjs`: `gitCommand` treats a `-C` value that is `UNEXPANDED` or matches `UNREADABLE_WORD` as `dir = null`. `judgeGit` no longer returns on `dir === null`: for `worktree remove` with force it sets `state.unreadable = true` and adds `root` to `state.dirs`, so the existing names-a-worktree-directory fallback decides; for `branch -D` / `--delete --force` it judges each readable branch name against `root` and its common dir (branches are repository-wide), and an unreadable name sets `state.unreadable` as today. A readable directory behaves exactly as before. No git call is added before the cheap gate. → accept: 1.1 passes; every existing row in the file passes unedited.
-- [ ] 1.3 Fresh-branch fix text (`worktree-delete.mjs` ~:115-121): when the branch problem is "no commit of its own yet", the fix names `git branch -d <name>` (git allows it for a branch at the base tip) instead of "merge or land the branch first". Add a test row asserting the fix text. → accept: the row fails before the change and passes after.
-- [ ] 1.4 `scripts/lib/settings-merge.mjs` (~:195): an `rm-ask` notice only for an entry matching `^Bash\(rm(?:[\s:)]|$)` after trimming, so `Bash(rmdir *)` gets no notice. RED first in `scripts/lib/settings-merge.test.mjs`: a `Bash(rmdir *)` row with no notice; the existing `Bash(rm -rf *)`, `Bash(rm -r *)` and `Bash(rm:*)` rows still notice. → accept: new row fails before, passes after; `scripts/init.test.mjs` passes unedited.
-- [ ] 1.5 `scripts/pre-guard.mjs` cannot-read refusal (~:1924): the `wrote` field logs `removal-word` when a removal verb (the RM_LIKE verbs) at command position is what made it a write, `writer-word` for the other writer verbs, `redirect` as today; the label set, the refusal's stderr text, exit code 2 and which commands are refused do not change. RED first in `scripts/pre-guard.test.mjs`: a cannot-read command whose write is an `rm` at command position logs `wrote: "removal-word"`, and the serialised event still holds no argument marker. → accept: fails before, passes after; every existing row passes (a row that pinned the old label for a removal verb is updated only in its `wrote` expectation, named in the hand-back).
-- [ ] 1.6 In `docs/architecture/safety.rules.md`, re-point ARCH-SAFETY-21's `cite:` to the whole `commandHead` and `unreadableReason` functions (from each function's comment to its closing brace) and re-point any range 1.2-1.5 moved (cite: fields only). → accept: `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exits 0 and `git diff` of safety.rules.md touches only `cite:` fields.
+- [x] 1.1-1.6 Landed as 60af75a (round 1; task text in git history at cfb814a).
+
+### Step 2 — delete-guard-home-dir (., javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: delete-guard-unknown-dir
+- [ ] 2.1 RED first, in `scripts/lib/worktree-delete.test.mjs` on the real git fixtures, with the home directory pointed at a fixture parent for the test (set and restore `HOME`; never touch the real home): `git -C ~/<repo> branch -D <merged-with-own-commit>` returns null, `git -C ~/<repo> branch -D <unmerged>` is refused as not merged (not as "cannot be read"), `git -C ~/<repo> worktree remove --force .worktrees/u` (dirty) is refused for the uncommitted change, and `git -C ~ branch -D <name>` is judged in the home directory. `git -C ~other/x branch -D <name>` stays an unknown directory (judged against root, as round 1 decided). → accept: the first row fails before 2.2 with the "cannot be read" refusal.
+- [ ] 2.2 In `scripts/lib/worktree-delete.mjs`, expand `~` and `~/` in a `-C` value exactly as the `cd` branch of the scan does; put the expansion in one small helper that both the `cd` branch and `gitCommand` call, so the two cannot disagree again. Nothing else about unknown directories changes. → accept: 2.1 passes; every existing row in the file passes unedited.
+- [ ] 2.3 Restore ARCH-SAFETY-20's literal text in `scripts/lib/settings-merge.mjs`: an `rm-ask` notice for every `permissions.ask` entry that, after trimming, begins `Bash(rm` (`startsWith`), which includes `Bash(rm*)` and `Bash(rmdir *)`. In `scripts/lib/settings-merge.test.mjs` replace round 1's `Bash(rmdir *)` no-notice row with rows asserting that `Bash(rm*)` and `Bash(rmdir *)` each get a notice (the rule says "any entry beginning `Bash(rm`"); the `rm -rf`, `rm -r` and `rm:*` rows are unchanged. Re-point ARCH-SAFETY-20's `cite:` if lines move. → accept: `node --test scripts/lib/settings-merge.test.mjs scripts/init.test.mjs` exits 0 with init.test.mjs unedited.
+- [ ] 2.4 `scripts/pre-guard.mjs` cannot-read refusal (~:1924): the third branch of `wrote` (reached through `WRITE_ANY_TEXT`: a variable command word plus plain `sed` or `perl`) logs `writer-word`, since no removal verb is involved; `removal-word` is logged only where `writerKind` finds a removal verb at command position. Label set, refusal text, exit code and which commands are refused do not change. In `scripts/pre-guard.test.mjs` update only the `wrote` expectation of the row that pinned that branch as `removal-word` (name it in the hand-back) and keep its no-argument-text assertion. → accept: `node --test scripts/pre-guard.test.mjs` exits 0.
+- [ ] 2.5 In `docs/architecture/safety.rules.md` (cite: fields only): add `writerKind`'s range to ARCH-SAFETY-21's `cite:` and re-point any range 2.2-2.4 moved; add `"writerKind"` to ARCH-SAFETY-21's symbols in `scripts/safety-cites.test.mjs`. → accept: `node --test scripts/safety-cites.test.mjs` exits 0 and `git diff` of safety.rules.md touches only `cite:` fields.
+- [ ] 2.6 One end-to-end row in `scripts/pre-guard.test.mjs` through the hook process: `cd "$P" && git branch -D <unmerged>` in a real git fixture exits 2, stderr names the reason and the fix, stdout holds no prompt JSON, and a `worktree_delete_blocked` event is logged without the command text. → accept: the row passes; `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exits 0.
 
 ## Verification background
 
-Round 1, isolated scrutineer (`craftsman:scrutineer`), ESCALATE, ranges be60560..051d5e9, 639eab2..0a613cd, 783e455..519a436, 46316a6..ea8a3ff. Mechanical floor: full suite 2211 pass, exit 0.
+Round 2, isolated scrutineer (`craftsman:scrutineer`), ESCALATE, range cfb814a..60af75a. Mechanical floor: full suite 2214 pass, exit 0.
 
 | # | Severity | Class | Where | Finding | Task |
 |---|---|---|---|---|---|
-| 1 | Warning | Correctness (ARCH-SAFETY-18, -19) | scripts/lib/worktree-delete.mjs:233, :151 | `cd "$VAR" && git worktree remove --force …`, `git -C "$VAR" …` and the same with `branch -D` return null; the rm path (:215) marks the same case unreadable | 1.1, 1.2 |
-| 2 | Suggestion | Test-coverage | scripts/lib/worktree-delete.test.mjs:181-197 | no unknown-directory git rows | 1.1 |
-| 3 | Suggestion | Architecture (ARCH-SAFETY-21 cite) | docs/architecture/safety.rules.md:31 | cite ranges cover `commandHead` and `unreadableReason` only in part | 1.6 |
-| 4 | Suggestion | Correctness | scripts/lib/worktree-delete.mjs:115, :121 | fresh-branch refusal says merge or land first | 1.3 |
-| 5 | Suggestion | Correctness | scripts/lib/settings-merge.mjs:195 | `Bash(rmdir …)` flagged as an rm ask | 1.4 |
-| 6 | Suggestion | Correctness | scripts/pre-guard.mjs:1924, :620-622 | a real removal verb logs `wrote: "writer-word"` | 1.5 |
-| 7 | Suggestion | Correctness | scripts/init.mjs:565, :579 | both previews print the same notices | follow-up, not driven |
-| 8 | Suggestion | Correctness | scripts/worktree-sweep.mjs:141 | `fresh` computed for entries kept for an earlier reason (extra git calls, same result) | follow-up, not driven |
+| 1 | Warning | Correctness (ARCH-SAFETY-19: false block on an ordinary command) | scripts/lib/worktree-delete.mjs:156 | `git -C ~/repo branch -D <name>` is always refused as "its state cannot be read": `~` is not expanded in a `-C` value, while `cd` (:188) expands it | 2.1, 2.2 |
+| 2 | Warning | Architecture (ARCH-SAFETY-20, decided) | scripts/lib/settings-merge.mjs:181 | round 1's `RM_ASK` pattern skips `Bash(rmdir *)` and `Bash(rm*)`, but the rule says any entry beginning `Bash(rm` | 2.3 (code returns to the rule; the rule is not edited) |
+| 3 | Suggestion | Security (stated limit, ARCH-SAFETY-19) | scripts/lib/worktree-delete.mjs:149-163 | an unquoted command substitution as the `-C` value (`git -C $(pwd) branch -D x`) is split by the word reader and not judged; the quoted form is refused | safety.md stated limit (owner: architect) |
+| 4 | Suggestion | Correctness (fails closed) | scripts/lib/worktree-delete.mjs:265 | an unknown git directory is judged against root, so `cd "$T" && git branch -D feat` is refused when root has an unmerged `feat` even if `$T` is another repository | safety.md stated limit (owner: architect) |
+| 5 | Suggestion | Correctness | scripts/pre-guard.mjs:1924 | the `WRITE_ANY_TEXT` branch still logs `removal-word` for a variable command word plus sed or perl | 2.4 |
+| 6 | Suggestion | Architecture (ARCH-SAFETY-21 cite) | docs/architecture/safety.rules.md:31 | the cite leaves out `writerKind` (pre-guard.mjs:2357-2364) | 2.5 |
+| 7 | Suggestion | Test-coverage | scripts/pre-guard.test.mjs | no row through the hook for an unknown-directory delete | 2.6 |
 
-Acceptance, round 1: the readonly-narrowing measurement-or-parked line and the whole-plan cite-only line are MET and ticked. The three other readonly-narrowing lines are UNMET because that unit is PARKED at its measurement gate (0 of 500 selfguard events carry the new fields) with a recorded owner decision; that is not a fix task. The `(owner: sync-docs)` README line and the `(owner: architect)` HOLDS line stay with those commands.
+Owner question recorded, not driven: ARCH-SAFETY-20 names every ask "beginning `Bash(rm`", so `Bash(rmdir *)` gets the recursive-delete notice. Narrowing the rule's wording to the `rm` command alone is a decision change for `/craftsman:architect`.
+
+Acceptance, round 2: nothing new ticked. The three open readonly-narrowing lines stay UNMET because that unit is PARKED at its measurement gate with a recorded owner decision. The `(owner: sync-docs)` README line and the `(owner: architect)` HOLDS line stay with those commands.
 
 CONSUMERS:
 - `worktreeDeleteVerdict` (scripts/lib/worktree-delete.mjs) → scripts/pre-guard.mjs `worktreeDeleteVerdictGate` only; signature unchanged.
