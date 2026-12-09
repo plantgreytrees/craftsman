@@ -176,3 +176,33 @@ export function sandboxGapLine(gaps) {
   if (!Array.isArray(gaps) || !gaps.length) return "";
   return `craftsman: the Claude Code sandbox is on, but ${gaps.map((gap) => gap.detail).join("; ")}. Commands that need them fail sandboxed and get retried with dangerouslyDisableSandbox, which auto mode refuses; ask the user to add them to the sandbox settings.`;
 }
+
+const MISPLACED_KEYS = ["autoAllowBashIfSandboxed", "filesystem", "excludedCommands"];
+
+/**
+ * What /craftsman:init's preview names in each settings file read (ARCH-SAFETY-20), as `{ file, kind, detail }`: `rm-ask` for each
+ * `permissions.ask` string beginning `Bash(rm`, `misplaced-sandbox-key` for each of autoAllowBashIfSandboxed, filesystem and
+ * excludedCommands at the top level. Advisory like `sandboxGaps`: [] when nothing can be read, never throws, on with the sandbox off.
+ * It writes nothing; `merge` never removes an ask (ARCH-SAFETY-12).
+ */
+export function settingsNotices({ root = process.cwd(), userDir = defaultUserDir(), managedDirs: managed = managedDirs() } = {}) {
+  const notices = [];
+  try {
+    for (const file of new Set(settingsFiles({ root, userDir, managed }))) {
+      const settings = readSettings(file);
+      if (!settings) continue;
+      const ask = Array.isArray(settings.permissions?.ask) ? settings.permissions.ask : [];
+      for (const entry of ask) if (typeof entry === "string" && entry.trim().startsWith("Bash(rm")) notices.push({ file, kind: "rm-ask", detail: `permissions.ask entry ${JSON.stringify(entry.trim())}` });
+      for (const key of MISPLACED_KEYS) if (Object.hasOwn(settings, key)) notices.push({ file, kind: "misplaced-sandbox-key", detail: `top-level key ${key}` });
+    }
+  } catch { /* advisory: keep what was read */ }
+  return notices;
+}
+
+/** One line per `settingsNotices` entry, each naming its file and what to do, or "" for none. */
+export function renderSettingsNotices(notices) {
+  if (!Array.isArray(notices) || !notices.length) return "";
+  return notices.map(({ file, kind, detail }) => kind === "rm-ask"
+    ? `craftsman: ${file}: ${detail} prompts on every recursive delete, even sandboxed and in auto mode; remove it yourself once the sandbox is on`
+    : `craftsman: ${file}: ${detail} has no effect at the top level; move it under "sandbox" yourself`).join("\n");
+}

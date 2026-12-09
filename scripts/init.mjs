@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkDocSizes } from "./doc-size-policy.mjs";
 import { DEFAULT_DIR, loadRules, unmanagedDocs } from "./arch-check.mjs";
-import { defaultUserDir, mergeSettings, mergeUserSettings, originHostOf, originUrl, projectSettingsBlock, renderSettingsDiff } from "./lib/settings-merge.mjs";
+import { defaultUserDir, mergeSettings, mergeUserSettings, originHostOf, originUrl, projectSettingsBlock, renderSettingsDiff, renderSettingsNotices, settingsNotices } from "./lib/settings-merge.mjs";
 import { isMain, loadConfig, loadWorkspaceManifest } from "./lib/core.mjs";
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -548,6 +548,12 @@ export function applyUserSettings(root, userDir = defaultUserDir()) {
   return { ...preview, written: true, backup, failed: null };
 }
 
+// ARCH-SAFETY-20: a preview ends with the notices for the settings files it read, after a blank line, and only when there are some.
+const withNotices = (diff, root) => {
+  const notices = renderSettingsNotices(settingsNotices({ root }));
+  return notices ? `${diff}\n\n${notices}` : diff;
+};
+
 if (isMain(import.meta.url)) {
   try {
     const args = new Set(process.argv.slice(2));
@@ -556,7 +562,7 @@ if (isMain(import.meta.url)) {
     if (modes[0] === "--user-settings-diff") {
       const { result, diff } = previewUserSettings();
       if (!result.ok) throw new Error(result.error);
-      process.stdout.write(diff + "\n");
+      process.stdout.write(withNotices(diff, process.cwd()) + "\n");
       process.exit(0);
     }
     if (modes[0] === "--user-settings-write") {
@@ -570,7 +576,7 @@ if (isMain(import.meta.url)) {
       if (modes[0] === "--settings-diff") {
         const { result, diff } = previewSandboxSettings(root);
         if (!result.ok) throw new Error(result.error);
-        process.stdout.write(diff + "\n");
+        process.stdout.write(withNotices(diff, root) + "\n");
       } else {
         const done = applySandboxSettings(root);
         process.stdout.write((done.written ? `wrote .claude/settings.json${done.backup ? ` (previous copy: ${done.backup})` : ""}\n${done.diff}` : done.diff) + "\n");
