@@ -532,7 +532,7 @@ The Claude Code **sandbox** owns writes and deletes outside the project and read
 
 **The worktree sweep** counts a branch as merged only into a remote-tracking ref such as `origin/main`, never a local `main`; with no remote nothing is swept. A worktree holding ignored files outside `worktrees.disposable` (build dirs and caches by default) is kept, and so is anything under `.claude/worktrees/` unless `worktrees.sweepClaudeWorktrees` is true. A worktree whose branch has had no commit yet is kept until it is older than `worktrees.freshBranchDays`. Every deleted branch is logged first in `.craftsman/sweep-log.jsonl` (`branch`, `sha`, `reason`, `time`); recover it with `git branch <name> <sha>`.
 
-**Goals the mod launches.** The mod submits a `.craftsman/instructions/*.goal.txt` as you only if `/craftsman:instruction` or `/craftsman:auto` recorded it this session (`scripts/goal-token.mjs`). Any other goal file is named in the band and left for you to launch with `/craftsman:auto-go`.
+**Goals the mod launches.** The mod submits a `.craftsman/instructions/*.goal.txt` as you only if `/craftsman:instruction` or `/craftsman:auto` recorded it this session (`scripts/goal-token.mjs`). A goal file not recorded this session, or recorded with no live `/craftsman:auto` run, is named in the band for you to paste. `/craftsman:auto-go` launches only during a live `/craftsman:auto` run.
 
 | Key | Default | Meaning |
 |---|---|---|
