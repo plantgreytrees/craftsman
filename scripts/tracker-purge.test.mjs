@@ -218,6 +218,25 @@ test("a purge whose run manifest cannot be removed still succeeds", () => {
   const events = fs.readFileSync(path.join(root, ".craftsman", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   assert.equal(events.filter((e) => e.ev === "tracker_purged").length, 1, "tracker_purged is logged");
   assert.ok(fs.existsSync(path.join(blocked, "inner")), "the unremovable manifest is left alone");
+  assert.equal(result.ok.manifest_kept, true, "the result flags the kept manifest");
+  const kept = events.filter((e) => e.ev === "tracker_purge_manifest_kept");
+  assert.equal(kept.length, 1, "tracker_purge_manifest_kept is logged once");
+  assert.equal(kept[0].plan, GONE);
+  assert.equal(kept[0].error, "ERR_FS_EISDIR");
+});
+
+test("a normal purge, and a purge with no manifest file, carry no manifest_kept", () => {
+  for (const withFile of [true, false]) {
+    const root = seeded();
+    const file = path.join(root, ".craftsman", "runs", "gone.json");
+    if (withFile) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "{}\n"); }
+    else fs.rmSync(file, { force: true });
+    const result = purge(root, input());
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal("manifest_kept" in result.ok, false, JSON.stringify(result));
+    const events = fs.readFileSync(path.join(root, ".craftsman", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    assert.equal(events.some((e) => e.ev === "tracker_purge_manifest_kept"), false);
+  }
 });
 
 test("a purge of a refused plan leaves its run manifest", () => {

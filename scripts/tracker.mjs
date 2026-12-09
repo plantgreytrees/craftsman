@@ -688,19 +688,23 @@ export function purgePlan(input, context = projectContext(".")) {
   if (fs.existsSync(doc)) throw new Error(`purge refused: plan doc docs/plans/${slug}.md exists; retire it with archive instead`);
   if (archivedSlugs(context).has(slug)) throw new Error(`purge refused: TRACKER-archive.md already has a heading for ${slug}`);
   const file = ledgerPath(context);
-  const units = withLock(file, () => {
+  const removed = withLock(file, () => {
     const events = readEvents(file);
     const rows = currentState(context).filter((row) => row.plan === input.plan);
     if (!rows.length) throw new Error(`purge refused: no tracker rows for ${input.plan}`);
     const kept = events.filter((event) => event.plan !== input.plan);
     atomicWrite(file, kept.length ? kept.map((e) => JSON.stringify(e)).join("\n") + "\n" : "");
     // The derived run manifest goes with its rows; another plan's manifest is untouched.
-    try { fs.rmSync(manifestPath(context, input.plan), { force: true }); } catch { /* derived; the next sync regenerates or ignores it */ }
-    return rows.map((row) => row.unit);
+    // A failed removal never fails the purge (the manifest is derived); it is flagged, not driven.
+    let manifestError = null;
+    try { fs.rmSync(manifestPath(context, input.plan), { force: true }); } catch (error) { manifestError = error?.code || "unknown"; }
+    return { units: rows.map((row) => row.unit), manifestError };
   });
+  const { units, manifestError } = removed;
   logEvent({ ev: "tracker_purged", plan: input.plan, units: units.length, reason: input.reason.trim() }, context);
+  if (manifestError) logEvent({ ev: "tracker_purge_manifest_kept", plan: input.plan, error: manifestError }, context);
   syncQuietly(context);
-  return { plan: input.plan, purged: units };
+  return manifestError ? { plan: input.plan, purged: units, manifest_kept: true } : { plan: input.plan, purged: units };
 }
 
 if (isMain(import.meta.url)) {
