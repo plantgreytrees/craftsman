@@ -222,30 +222,29 @@ units:
 | 5 | 2026-12-09 | 0 | 1 | 5 | isolated — r4's 3 criteria MET (RED reproduced); Finish lost the "until delivered" stop |
 | 6 | 2026-12-09 | 0 | 0 | 3 | isolated — r5's 2 criteria MET; clean round |
 | 7 | 2026-12-09 | 0 | 1 | 8 | isolated — follow-ups 6–12: 7 criteria MET; the auto-go gate strands the band hint for /instruction goals |
+| 8 | 2026-12-09 | 0 | 1 | 5 | isolated — r6/r7 criteria MET; r7 shifted pre-guard cites (architect re-points) |
 
-## Round 7 findings (latest; verified at file:line by root)
+## Round 8 findings (latest; verified at file:line by root)
 
-Ranges are the follow-up merges be60560, 90b545a, ac7b144, 5794448, f4100c0, 639eab2 and 783e455, each `^1..sha`. Floor at `783e455`: 2180/2180 tests (one timing test flaked once under load, then passed 5/5 alone, both before and after), lint PASS, size policy PASS. Result: 0 Critical, 1 Warning, 0 UNMET, and all 7 follow-up criteria MET.
+The ranges are `d16b21b^1..d16b21b` (r6) and `46316a6^1..46316a6` (r7). Floor at `46316a6`: 2192/2193 tests. The one failure is `safety-cites.test.mjs` on ARCH-SAFETY-21. lint PASS, size policy PASS. `claude plugin test .` passed 22/22 at `ea8a3ff`.
 
-- **R7-W1 [Warning][Correctness]**
-  - Where: `hooks/register.js:105-118`.
-  - What: auto-go refuses without a live /auto marker, and that includes goals /craftsman:instruction records (instruction.md:59; it never writes auto-active, orchestrate-scope-guard.mjs:152-156). Yet the band (`register.js:182,185`) and `README.md:535` still point users at /craftsman:auto-go.
-  - Rule: ARCH-MOD-02.
-  - Fix: unit r6-auto-go-hints.
-- **R7-S2/S5 [Suggestion]**
-  - Where: `scripts/pre-guard.mjs:1972`.
-  - What: the comment says auto-end lifts the force block, but auto-force keeps it (core.mjs:406). The gate is text-only.
-  - Fix: unit r7-auto-end-gate-comment, which states the limit (ARCH-SAFETY-19). The pre-guard nonce was not added because it would not catch an import of core.mjs.
-- **R7-S3/S4/S8 [Suggestion]**
-  - What: a missing `session.id` refuses, untested; auto-go.md doesn't name the sid source; the 24 h constant is duplicated in register.js.
-  - Fix: folded into r6-auto-go-hints.
-- **R7-S6 [Suggestion][Architecture]**
-  - What: ARCH-SAFETY-13's gated invocations lack auto-end.mjs, and CHANGELOG [Unreleased] lacks auto-end and auto-go.
-  - Owner: architect / sync-docs, as a plan criterion.
-- **R7-S7 accepted.** auto.md has 12 bytes of headroom. The `_network.md` reference on that line carries "Runners hold no credentials" (ARCH-LAND-19).
-- **R7-S9 disputed.** `scripts/pre-guard-auto-end.test.mjs:83` already covers a released (gone) binding.
+Result: 0 Critical, 1 Warning. The r6 and r7 unit criteria are MET. Two plan criteria are UNMET, both owned by sync-docs and architect.
 
-Rounds 1–6 findings: git history of this file (round 6 at `254e066`); each Warning maps to unit r1–r5 below.
+- **R8-W1 [Warning][Correctness]**: r7's 4 comment lines (`pre-guard.mjs:1972-1976`) shifted the line cites below them.
+  - Failing in `safety-cites.test.mjs`:
+    - ARCH-SAFETY-21 `2132-2143`, which is now `2136-2147`;
+    - ARCH-SAFETY-18 `2029`, which is now `2033`.
+  - Every other safety or state cite past line 1969 is 4 lines off.
+  - Fix: `/architect --update` re-points them. No unit is needed.
+- **R8-S2/S5 [Suggestion]**:
+  - S2: `hooks/register.js:186-195`. The band names the recorded goal, but auto-go answers with `newestGoal`, the newest file of any kind.
+  - S5: these band paths have no test: the plural "paste their goals" branch and the mixed recorded+unrecorded case.
+  - → PENDING `followup-auto-go-newest-recorded`, flagged, not driven.
+- **R8-S3 [Suggestion]**: `pre-guard.mjs:1972` says auto-end "removes the runner grants". In fact `autoActive` turns false, so the grants are no longer honoured. → PENDING `followup-auto-end-comment-grants`, flagged, not driven.
+- **R8-S4 [Suggestion][Architecture]**: ARCH-MOD-02's cite and text should cover the band (`register.js:174-206`) and say "only while this session's /auto marker is live". → `/architect --update`.
+- **R8-S6 resolved**: `claude plugin test .` runs here, 22/22.
+
+Rounds 1–7 findings: git history of this file (round 7 at `45d7766`); each Warning maps to unit r1–r7 below.
 
 ## Units (executable core)
 
@@ -397,8 +396,10 @@ Depends on: r6-auto-go-hints
 
 ## Follow-up (PENDING, flagged, not driven)
 
-- **followup-purge-manifest-kept-event** (S1): when the purge's manifest removal fails, log `tracker_purge_manifest_kept {plan, code}`, or return `manifest_kept: true`, and reword the comment.
-- **followup-seen-guard-test** (S3): test `manifestQuietly`'s `seen` guard with a hand-built cyclic index (inject or export the walk), or record in ARCH-TRACKER-17 that the guard is untested defence in depth.
+Earlier follow-ups: all seven are COMPLETE (Steps 6–12).
+
+- **followup-auto-go-newest-recorded** (R8-S2/S5): make the band's `/craftsman:auto-go` hint name the file that auto-go will actually answer with. Either auto-go prefers the newest *recorded* goal, or the band says it prints the newest goal. Add tests for the plural paste branch and the mixed recorded+unrecorded case (`hooks/register.js:186-197`, `hooks/register.test.ts`).
+- **followup-auto-end-comment-grants** (R8-S3): the comment at `scripts/pre-guard.mjs:1972` should say that ending the marker makes `autoActive` false, so runner grants are no longer honoured and the tracker origin refusal lifts. Keep the same line count so no cite moves.
 
 ## Verification background
 
