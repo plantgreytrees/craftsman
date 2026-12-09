@@ -345,6 +345,22 @@ export function outcomeOf(input, context = projectContext(input?.project || ".")
   return result;
 }
 
+// Pure: the plan paths to sync — each plan once, then its ancestors (a row's own plan path
+// preferred over docs/plans/<slug>.md). The seen guard ends a parent cycle or a self-parent.
+export function manifestTargets(plans, rows, index) {
+  const targets = new Set();
+  for (const plan of new Set(plans)) {
+    targets.add(plan);
+    const seen = new Set([slugOf(plan)]);
+    for (let node = index?.get(slugOf(plan)); node?.parent && !seen.has(node.parent); node = index.get(node.parent)) {
+      seen.add(node.parent);
+      const own = rows.find((row) => slugOf(row.plan) === node.parent);
+      targets.add(own?.plan ?? `docs/plans/${node.parent}.md`);
+    }
+  }
+  return [...targets];
+}
+
 // The derived .craftsman/runs/<slug>.json (ARCH-TRACKER-01) — bookkeeping,
 // so like the TRACKER.md view it never fails the ledger write.
 // A changed plan's ancestors are re-synced too: a derived scrutinise-X row moves X's outcome.
@@ -355,17 +371,7 @@ function manifestQuietly(context, plans, index) {
     if (index === undefined) {
       try { index = loadIndex(mainCheckoutRoot(context.root)); } catch { index = null; }
     }
-    const targets = new Set();
-    for (const plan of new Set(plans)) {
-      targets.add(plan);
-      const seen = new Set([slugOf(plan)]);
-      for (let node = index?.get(slugOf(plan)); node?.parent && !seen.has(node.parent); node = index.get(node.parent)) {
-        seen.add(node.parent);
-        const own = rows.find((row) => slugOf(row.plan) === node.parent);
-        targets.add(own?.plan ?? `docs/plans/${node.parent}.md`);
-      }
-    }
-    for (const plan of targets) {
+    for (const plan of manifestTargets(plans, rows, index)) {
       try { syncRunManifest(context, plan, rows, index); } catch { /* one manifest never blocks the rest */ }
     }
   } catch { /* the next transition regenerates it */ }
