@@ -314,3 +314,59 @@ test("worktree-delete: a branch with no commit of its own is told to use git bra
     assert.doesNotMatch(v.fix, /merge or land the branch first/);
   } finally { cleanup(root); }
 });
+
+// ARCH-SAFETY-18: `-C ~/<repo>` is judged in the home-relative repository, as `cd ~/<repo>` is; `~other/x` stays an unknown directory.
+test("worktree-delete: git -C ~/<repo> is judged in the home-relative repository, not as unreadable (ARCH-SAFETY-18)", () => {
+  const root = fixture();
+  const home = fixture();
+  const savedHome = process.env.HOME;
+  try {
+    // `home` is the fixture HOME; the judged repository is a child of it, a different repository from the hook's root.
+    const repo = path.join(home, "proj");
+    fs.mkdirSync(repo);
+    git(repo, ["init", "-q", "-b", "main"]);
+    git(repo, ["config", "user.email", "test@example.com"]);
+    git(repo, ["config", "user.name", "test"]);
+    fs.writeFileSync(path.join(repo, "README.md"), "fixture\n");
+    fs.writeFileSync(path.join(repo, ".gitignore"), ".worktrees/\n");
+    git(repo, ["add", "-A"]);
+    git(repo, ["commit", "-q", "-m", "init"]);
+    const bare = `${home}-proj-remote.git`;
+    spawnSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
+    git(repo, ["remote", "add", "origin", bare]);
+    git(repo, ["push", "-q", "-u", "origin", "main"]);
+    addWorktree(repo, "merged");
+    git(repo, ["worktree", "remove", path.join(repo, ".worktrees", "merged")]);
+    addWorktree(repo, "unmerged", { merged: false });
+    git(repo, ["worktree", "remove", path.join(repo, ".worktrees", "unmerged")]);
+    const wt = addWorktree(repo, "u", { merged: false });
+    fs.writeFileSync(path.join(wt, "scratch.txt"), "x\n");
+    // Same-named branches in the hook's root, with nothing of their own: judged there they would read as "no commit of its own".
+    git(root, ["branch", "wt-unmerged"]);
+    git(root, ["branch", "wt-merged"]);
+
+    process.env.HOME = home;
+    assert.equal(verdict(root, "git -C ~/proj branch -D wt-merged"), null, "merged with a commit of its own, in the home repository");
+    const unmerged = refused(root, "git -C ~/proj branch -D wt-unmerged");
+    assert.match(unmerged.reason, /not merged/);
+    assert.doesNotMatch(unmerged.reason, /cannot be read/);
+    const dirty = refused(root, "git -C ~/proj worktree remove --force .worktrees/u");
+    assert.match(dirty.reason, /uncommitted/);
+    assert.doesNotMatch(dirty.reason, /cannot be read/);
+    assert.match(refused(root, "cd ~/proj && git branch -D wt-unmerged").reason, /not merged/, "cd and -C agree");
+
+    process.env.HOME = repo;
+    assert.match(refused(root, "git -C ~ branch -D wt-unmerged").reason, /not merged/, "-C ~ is the home directory itself");
+    assert.equal(verdict(root, "git -C ~ branch -D wt-merged"), null);
+
+    // `~other/x` is some other user's directory: unknown, judged against the root (round 1).
+    const other = refused(root, "git -C ~other/x branch -D wt-unmerged");
+    assert.match(other.reason, /no commit of its own/, "judged in the root, where the branch has no commit of its own");
+    assert.match(other.what, /branch -D/);
+  } finally {
+    if (savedHome === undefined) delete process.env.HOME; else process.env.HOME = savedHome;
+    cleanup(root);
+    cleanup(home);
+    fs.rmSync(`${home}-proj-remote.git`, { recursive: true, force: true });
+  }
+});

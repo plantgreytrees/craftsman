@@ -472,11 +472,15 @@ test("settingsNotices: Bash(rm -r *), Bash(rm:*) and a padded entry are rm asks;
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
 
-test("settingsNotices: Bash(rmdir *) is no rm ask, while the rm entries beside it still are", () => {
+test("settingsNotices: every ask entry beginning Bash(rm is an rm ask, Bash(rm*) and Bash(rmdir *) included (ARCH-SAFETY-20)", () => {
   const s = scopes();
   try {
-    s.put(userFile(s), { permissions: { ask: ["Bash(rmdir *)", "Bash(rmdir:*)", "Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"] } });
-    assert.deepEqual(noticesOf(s).map((n) => n.detail.match(/Bash\(rm[^)]*\)/)?.[0]), ["Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"]);
+    s.put(userFile(s), { permissions: { ask: ["Bash(rm*)"] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.kind), ["rm-ask"], "Bash(rm*) begins Bash(rm");
+    s.put(userFile(s), { permissions: { ask: ["Bash(rmdir *)"] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.kind), ["rm-ask"], "Bash(rmdir *) begins Bash(rm");
+    s.put(userFile(s), { permissions: { ask: ["Bash(rmdir *)", "Bash(rm*)", "Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.detail.match(/Bash\(rm[^)]*\)/)?.[0]), ["Bash(rmdir *)", "Bash(rm*)", "Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"]);
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
 

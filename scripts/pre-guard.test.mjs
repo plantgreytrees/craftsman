@@ -3212,7 +3212,7 @@ test("pre-guard: the cannot-read refusal logs reason, wrote and head, and no arg
   const rows = [
     { wrote: "redirect", command: `(echo ${MARK} > .craftsman/off)` },
     { wrote: "writer-word", command: `(touch ${MARK}/x .craftsman/off)` },
-    { wrote: "removal-word", command: `(cd ${MARK}; $ED sed s/a/b/ .craftsman/off)` },
+    { wrote: "writer-word", command: `(cd ${MARK}; $ED sed s/a/b/ .craftsman/off)` }, // a variable command word and plain sed: no removal verb
     // The parser's own reason embeds the argument for these (a target it cannot resolve, a pathspec): the event must not.
     { wrote: "writer-word", command: `touch $${MARK}/x .craftsman/off` },
     { wrote: "redirect", command: `tee .craftsman/off > $${MARK}/x` },
@@ -3333,6 +3333,29 @@ test("pre-guard: worktree_delete_blocked is logged with the verdict and the comm
     assert.equal(typeof ev.reason, "string");
     assert.ok(!JSON.stringify(ev).includes(MARK), `no command text in the event: ${JSON.stringify(ev)}`);
     assert.ok(r.stderr.includes(`${MARK}-work`), "the fix on stderr names the branch");
+  } finally { t.cleanup(); }
+});
+
+test("pre-guard: a git branch -D after cd to a variable is judged against the root and refused through the hook (ARCH-SAFETY-18)", () => {
+  const t = deleteFixture();
+  try {
+    const MARK = "zq7unk";
+    t.g(t.dir, ["checkout", "-q", "-b", `${MARK}-work`]);
+    fs.writeFileSync(path.join(t.dir, "w.txt"), "w\n");
+    t.g(t.dir, ["add", "."]);
+    t.g(t.dir, ["commit", "-q", "-m", "w"]);
+    t.g(t.dir, ["checkout", "-q", "main"]);
+    const r = run(GUARD, t.dir, bash("wdel-unknown", `cd "$P" && git branch -D ${MARK}-work`));
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /git branch -D is blocked: the branch would be lost: it is not merged/);
+    assert.match(r.stderr, /repo-exec\.mjs.*ask the user/, "the fix is named");
+    assert.equal(r.stdout.trim(), "", "no prompt JSON on stdout");
+    const events = fs.readFileSync(path.join(t.dir, ".craftsman", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.ev === "worktree_delete_blocked");
+    assert.equal(events.length, 1);
+    assert.equal(events[0].what, "git branch -D");
+    assert.equal(events[0].head, "git");
+    assert.ok(!JSON.stringify(events[0]).includes(MARK), `no command text in the event: ${JSON.stringify(events[0])}`);
+    assert.ok(!JSON.stringify(events[0]).includes("$P"), "no variable text either");
   } finally { t.cleanup(); }
 });
 

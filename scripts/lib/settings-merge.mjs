@@ -177,13 +177,13 @@ export function sandboxGapLine(gaps) {
   return `craftsman: the Claude Code sandbox is on, but ${gaps.map((gap) => gap.detail).join("; ")}. Commands that need them fail sandboxed and get retried with dangerouslyDisableSandbox, which auto mode refuses; ask the user to add them to the sandbox settings.`;
 }
 
-// `Bash(rm`, then a space, `:` or `)` or the end: `Bash(rmdir *)` is another command.
-const RM_ASK = /^Bash\(rm(?:[\s:)]|$)/;
+// Any entry beginning `Bash(rm` (ARCH-SAFETY-20's literal text): `Bash(rm*)` and `Bash(rmdir *)` too.
+const RM_ASK_PREFIX = "Bash(rm";
 const MISPLACED_KEYS = ["autoAllowBashIfSandboxed", "filesystem", "excludedCommands"];
 
 /**
  * What /craftsman:init's preview names in each settings file read (ARCH-SAFETY-20), as `{ file, kind, detail }`: `rm-ask` for each
- * `permissions.ask` string for the `rm` command (`Bash(rm …)`, not `Bash(rmdir …)`), `misplaced-sandbox-key` for each of autoAllowBashIfSandboxed, filesystem and
+ * `permissions.ask` string beginning `Bash(rm` (`Bash(rm -rf *)`, `Bash(rm*)`, `Bash(rmdir *)`), `misplaced-sandbox-key` for each of autoAllowBashIfSandboxed, filesystem and
  * excludedCommands at the top level. Advisory like `sandboxGaps`: [] when nothing can be read, never throws, on with the sandbox off.
  * It writes nothing; `merge` never removes an ask (ARCH-SAFETY-12).
  */
@@ -194,7 +194,7 @@ export function settingsNotices({ root = process.cwd(), userDir = defaultUserDir
       const settings = readSettings(file);
       if (!settings) continue;
       const ask = Array.isArray(settings.permissions?.ask) ? settings.permissions.ask : [];
-      for (const entry of ask) if (typeof entry === "string" && RM_ASK.test(entry.trim())) notices.push({ file, kind: "rm-ask", detail: `permissions.ask entry ${JSON.stringify(entry.trim())}` });
+      for (const entry of ask) if (typeof entry === "string" && entry.trim().startsWith(RM_ASK_PREFIX)) notices.push({ file, kind: "rm-ask", detail: `permissions.ask entry ${JSON.stringify(entry.trim())}` });
       for (const key of MISPLACED_KEYS) if (Object.hasOwn(settings, key)) notices.push({ file, kind: "misplaced-sandbox-key", detail: `top-level key ${key}` });
     }
   } catch { /* advisory: keep what was read */ }

@@ -153,7 +153,7 @@ function gitCommand(args, cwd) {
     const word = args[i];
     if (word === "-C") {
       const given = args[i + 1];
-      dir = dir === null || given === undefined || given === UNEXPANDED || UNREADABLE_WORD.test(given) ? null : path.resolve(dir, given);
+      dir = dir === null || given === undefined || given === UNEXPANDED || UNREADABLE_WORD.test(given) ? null : path.resolve(dir, expandHome(given));
       i += 2;
     }
     else if (/^-c$|^--(?:git-dir|work-tree|namespace|attr-source|config-env)$/.test(word)) i += 2;
@@ -163,6 +163,11 @@ function gitCommand(args, cwd) {
 }
 
 const UNREADABLE_WORD = /[$`*?[]|^~[^/]/;
+
+// `~` and `~/x` name the home directory; `~user` is already unreadable. The one expansion the `cd` scan, `-C` and rm targets share.
+function expandHome(word) {
+  return word === "~" ? os.homedir() : word.replace(/^~\//, `${os.homedir()}/`);
+}
 
 export function worktreeDeleteVerdict(command, { root, cwd = root } = {}) {
   const text = String(command ?? "");
@@ -185,7 +190,7 @@ function scan(text, state, depth, root) {
     let found = null;
     if (program === "cd" || program === "pushd") {
       const dest = args.find((a) => !a.startsWith("-") || a === "-");
-      state.cwd = dest === undefined ? os.homedir() : UNREADABLE_WORD.test(dest) || dest === "-" || state.cwd === null ? null : path.resolve(state.cwd, dest === "~" ? os.homedir() : dest.replace(/^~\//, `${os.homedir()}/`));
+      state.cwd = dest === undefined ? os.homedir() : UNREADABLE_WORD.test(dest) || dest === "-" || state.cwd === null ? null : path.resolve(state.cwd, expandHome(dest));
       if (state.cwd) state.dirs.add(state.cwd);
     } else if (program === "rm") found = judgeRm(args, wrappers, state, root);
     else if (program === "git") found = judgeGit(args, state, root);
@@ -220,7 +225,7 @@ function judgeRm(args, wrappers, state, root) {
   if (wrappers.has("xargs")) state.unreadable = true; // its arguments arrive on stdin
   for (const raw of targets) {
     if (raw === UNEXPANDED || UNREADABLE_WORD.test(raw) || (state.cwd === null && !path.isAbsolute(raw) && !raw.startsWith("~"))) { state.unreadable = true; continue; }
-    const literal = raw === "~" ? os.homedir() : raw.replace(/^~\//, `${os.homedir()}/`);
+    const literal = expandHome(raw);
     const target = real(path.resolve(state.cwd ?? root, literal));
     const common = commonDirOf(state.cwd ?? root) ?? commonDirOf(root);
     for (const dir of new Set([common, commonDirOf(root)])) {
