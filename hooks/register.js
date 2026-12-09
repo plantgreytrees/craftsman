@@ -8,7 +8,8 @@
 //   launch  — a .craftsman/instructions/<slug>.goal.txt written since the session
 //             started, AND recorded by craftsman this session (scripts/goal-token.mjs,
 //             ARCH-SAFETY-09), starts once: command.run("goal"), else prompt.submit,
-//             else the band asks for /craftsman:auto-go (ARCH-MOD-02). A goal file
+//             else the band asks for /craftsman:auto-go while this session's /auto marker is live,
+//             and for a paste of the printed /goal when it is not (ARCH-MOD-02). A goal file
 //             nobody recorded is named in the band and never submitted as the user.
 // /craftsman:auto-go (commands/auto-go.md) answers with the newest goal file while this session's /auto marker is live, else says to run /auto.
 
@@ -106,10 +107,10 @@ export function register(on) {
     if (e.command !== "craftsman:auto-go" && e.command !== "auto-go") return next(e);
     const none = { text: "No goal file under .craftsman/instructions — run /craftsman:auto <slug> first." };
     const idle = { text: "No live /craftsman:auto run in this session — run /craftsman:auto <slug> to start the next pass." };
+    // A missing or throwing $.session.id refuses on purpose: with no session there is no marker to prove, so it fails closed (ARCH-MOD-04).
     return Promise.resolve()
-      .then(() => $.session.id({}))
-      .then((sid) => $.fs.read(`.craftsman/sessions/${sid}/auto-active`))
-      .then((raw) => (autoMarkerLive(raw) ? null : idle), () => idle)
+      .then(() => liveMarker($))
+      .then((live) => (live ? null : idle), () => idle)
       .then((refusal) => refusal || $.fs.list(GOALS)
         .then((entries) => {
           const goal = newestGoal(entries);
@@ -170,6 +171,7 @@ export function register(on) {
         if (goal) goal.text = verified[goal.name];
       }
     } catch { /* no goal dir or no store: nothing to launch */ }
+    let live = null;
     if (goal) {
       await $.store.set(LAUNCHED, { ...launched, [goal.name]: goal.mtimeMs });
       const text = goal.text.trim();
@@ -179,12 +181,26 @@ export function register(on) {
         // prompt.submit refuses a leading "/", so this submits the directive alone.
         try { await $.prompt.submit({ text: goalArgs(text) }); started = true; } catch { /* cannot submit as the user */ }
       }
-      status = started ? `${status} · launched ${goal.name}` : `${status} · type /craftsman:auto-go to launch ${goal.name}`;
+      // /craftsman:auto-go launches only while this session's /auto marker is live; otherwise the user pastes the printed /goal.
+      if (!started) live = await liveMarker($);
+      status = started ? `${status} · launched ${goal.name}`
+        : live ? `${status} · type /craftsman:auto-go to launch ${goal.name}` : `${status} · paste the /goal printed for ${goal.name}`;
     }
 
-    if (unrecorded.length) status = `${status} · ${unrecorded.join(", ")} not written by craftsman this session — not launched (type /craftsman:auto-go to launch it yourself)`;
+    if (unrecorded.length) {
+      if (live === null) live = await liveMarker($);
+      status = `${status} · ${unrecorded.join(", ")} not written by craftsman this session — not launched (${live ? "type /craftsman:auto-go to launch it yourself" : `paste ${unrecorded.length > 1 ? "their goals" : `${unrecorded[0]}'s goal`} yourself`})`;
+    }
 
     try { await $.ui.status(status); } catch { /* no status surface */ }
     return result;
   });
+}
+
+// True when this session's /auto marker is live; false on a missing or throwing session id, and on any read failure.
+async function liveMarker($) {
+  try {
+    const sid = await $.session.id({});
+    return Boolean(sid) && autoMarkerLive(await $.fs.read(`.craftsman/sessions/${sid}/auto-active`));
+  } catch { return false; }
 }
