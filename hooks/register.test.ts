@@ -13,7 +13,10 @@ const engine = {
     let scenario = "";
     const arg = (e) => (typeof e === "string" ? e : e && (e.path ?? e.key ?? e));
     on("turn.complete", ($, e) => { scenario = String(e.answer); return { text: "" }; });
-    on("session.id", () => ({ value: "sid1" }));
+    on("session.id", () => {
+      if (scenario.includes("id-throws")) throw new Error("session.id unsupported");
+      return scenario.includes("id-missing") ? { value: undefined } : { value: "sid1" };
+    });
     on("session.usage", () => ({ value: { ...(scenario.includes("no-started-at") ? {} : { startedAt: 1000 }), context: { tokens: 5000, window: 200000, percent: 2.5 }, cost: { usd: 0.1 } } }));
     on("fs.list", ($, e) => {
       log.push({ list: e });
@@ -122,6 +125,41 @@ describe("craftsman mod", () => {
     await turn(t, "marker-live");
     expect((await t.command.run({ command: "auto-go", args: "" })).text).toBe("/goal Deliver x.");
   });
+
+  // each scenario gets its own engine: a goal is offered once per session
+  for (const marker of ["", " marker-stale", " marker-garbage"]) {
+    test(`a recorded goal that was not launched, no live marker (${marker.trim() || "missing"}): the band says paste and never names auto-go`, { plugins: [engine] }, async (t) => {
+      const status = (await turn(t, `no-goal-command no-submit${marker}`)).filter((l) => l.status).pop().status;
+      expect(status.includes("paste the /goal printed for x.goal.txt")).toBe(true);
+      expect(status.includes("auto-go")).toBe(false);
+    });
+  }
+
+  test("a recorded goal that was not launched, with a live marker: the band names /craftsman:auto-go", { plugins: [engine] }, async (t) => {
+    const status = (await turn(t, "no-goal-command no-submit marker-live")).filter((l) => l.status).pop().status;
+    expect(status.includes("type /craftsman:auto-go to launch x.goal.txt")).toBe(true);
+    expect(status.includes("paste")).toBe(false);
+  });
+
+  test("an unrecorded goal file with no live marker: the band says paste and never names auto-go", { plugins: [engine] }, async (t) => {
+    const status = (await turn(t, "no-token")).filter((l) => l.status).pop().status;
+    expect(status.includes("x.goal.txt not written by craftsman this session — not launched (paste x.goal.txt's goal yourself)")).toBe(true);
+    expect(status.includes("auto-go")).toBe(false);
+  });
+
+  test("an unrecorded goal file with a live marker: the band names /craftsman:auto-go", { plugins: [engine] }, async (t) => {
+    const status = (await turn(t, "no-token marker-live")).filter((l) => l.status).pop().status;
+    expect(status.includes("type /craftsman:auto-go to launch it yourself")).toBe(true);
+  });
+
+  for (const scenario of ["id-throws marker-live", "id-missing marker-live"]) {
+    test(`a missing or throwing session.id (${scenario.split(" ")[0]}): auto-go answers the refusal, and the band never names it`, { plugins: [engine] }, async (t) => {
+      const refusal = "No live /craftsman:auto run in this session — run /craftsman:auto <slug> to start the next pass.";
+      const log = await turn(t, scenario);
+      expect((await t.command.run({ command: "craftsman:auto-go", args: "" })).text).toBe(refusal);
+      expect(log.filter((l) => l.status).pop().status.includes("auto-go")).toBe(false);
+    });
+  }
 
   test("a goal file craftsman did not record a token for is shown, never submitted", { plugins: [engine] }, async (t) => {
     const log = await turn(t, "no-token");

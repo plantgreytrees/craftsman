@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AUTO_MARKER_MAX_AGE_MS } from "./lib/core.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
@@ -204,4 +205,11 @@ test("auto, instruction, orchestrate resolve an unknown slug through tracker.mjs
   for (const [f, max] of Object.entries(ceilings)) {
     assert.ok(Buffer.byteLength(read(`commands/${f}.md`)) <= max, `${f}.md grew past ${max} bytes`);
   }
+});
+
+test("register.js: the mod's 24 h marker age literal equals core.mjs AUTO_MARKER_MAX_AGE_MS (ARCH-MOD-02, ARCH-AUTO-10)", () => {
+  const m = read("hooks/register.js").match(/^const AUTO_MARKER_MAX_AGE_MS = ([\d\s*]+);$/m);
+  assert.ok(m, "register.js declares AUTO_MARKER_MAX_AGE_MS as a numeric literal");
+  assert.equal(m[1].split("*").map(Number).reduce((a, b) => a * b, 1), AUTO_MARKER_MAX_AGE_MS);
+  assert.equal(AUTO_MARKER_MAX_AGE_MS, 24 * 60 * 60 * 1000);
 });

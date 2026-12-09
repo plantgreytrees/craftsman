@@ -98,6 +98,7 @@ function inside(child, parent) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
+export const FRESH_KEEP_REASON = "no commits of its own yet";
 const FRESH_BRANCH_DAYS = 7;
 
 // Every non-primary worktree of the repository at `root`, classified.
@@ -160,7 +161,7 @@ export function listWorktrees(root, { cwd = process.cwd() } = {}) {
     else if (entry.branch.startsWith("feature/")) keep = "feature branch"; // long-lived (ARCH-LAND-09)
     else if (isClaudeWorktree && !config.sweepClaudeWorktrees) keep = "Claude Code's own worktree (worktrees.sweepClaudeWorktrees is off)";
     else if (!merged_into) keep = "not merged into the base branch";
-    else if (fresh) keep = "no commits of its own yet";
+    else if (fresh) keep = FRESH_KEEP_REASON;
     else if (dirty === null) keep = "status unreadable";
     else if (dirty > 0) keep = `${dirty} uncommitted change(s)`;
     else if (ignored === null || ignored.length) {
@@ -232,7 +233,8 @@ export function sweep(root, { paths = [], all_merged = false, cwd = process.cwd(
 
 // A branch that no commit, merge, rebase, cherry-pick or pull ever moved, younger than `days` days: it sits at the
 // base tip, so mergedInto() calls it merged, but it is a unit about to start, not one that landed. Read from the
-// branch's own reflog (every entry a `branch:` creation or rename, or a `reset:`); an empty or unreadable reflog
+// branch's own reflog (every entry a `branch: ` creation or reset, a `Branch: renamed` or `Branch: copied` (git's
+// capitalised subjects for `git branch -m` and `-c`), or a `reset:`); an empty or unreadable reflog
 // (expired, or core.logAllRefUpdates off) is not fresh, so the sweep behaves as it did without this check.
 export function freshBranch(root, branch, days, now = Date.now()) {
   const out = gitOr(root, ["reflog", "show", "--date=unix", "--format=%gd%x09%gs", `refs/heads/${branch}`]);
@@ -241,7 +243,7 @@ export function freshBranch(root, branch, days, now = Date.now()) {
   let oldest = Infinity;
   for (const line of entries) {
     const [selector, subject = ""] = line.split("\t");
-    if (!/^(branch|reset):/.test(subject)) return false;
+    if (!/^(branch|Branch|reset):/.test(subject)) return false;
     const seconds = Number(/@\{(\d+)\}$/.exec(selector || "")?.[1]);
     if (!Number.isFinite(seconds)) return false;
     oldest = Math.min(oldest, seconds);

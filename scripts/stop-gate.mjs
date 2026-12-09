@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { loadConfig, enabled, PROJECT_ROOT, projectContext, sidOf, sessionDir, sha1, logEvent, readStdin, splitCmd, atomicWrite, readLiveWorktreeBindings, readSessionWorktrees, forgetSessionWorktree, safetyEnabled, acceptancePath, ownsAcceptance, bindingAcceptance, planSlugOf, advisorySkipped, markerPresent } from "./lib/core.mjs";
 import { readScope } from "./scope.mjs";
 import { scanTree } from "./secrets-scan.mjs";
-import { baseRefs, listWorktrees, mergedInto, sweep } from "./worktree-sweep.mjs";
+import { FRESH_KEEP_REASON, baseRefs, listWorktrees, mergedInto, sweep } from "./worktree-sweep.mjs";
 import { formatReport, unpushedReport } from "./lib/unpushed.mjs";
 import { isCraftsmanStateLine } from "./lib/craftsman-state.mjs";
 import { docDrift, formatDocDrift, snapshotDocs, unseenDocChanges } from "./lib/doc-snapshot.mjs";
@@ -146,7 +146,7 @@ if (ownedWorktrees.size > 0) {
       // fallback reads the main checkout's HEAD, never a unit worktree's.
       const unmergedAgainstBase = entry.keep_reason === "not merged into the base branch" && baseRefs(context.root).length > 0;
       const mergedRef = entry.merged_into || (unmergedAgainstBase ? null : mergedInto(mainCheckout(context.root), entry.branch, ["HEAD"]));
-      if (!mergedRef) continue;
+      if (!mergedRef || entry.keep_reason === FRESH_KEEP_REASON) continue;
       if (inFlight.length) { bindingDeferred = true; continue; }
       problems.push(
         `WORKTREE NOT SWEPT: ${entry.path} (branch ${entry.branch}) was prepared by this session and is ` +

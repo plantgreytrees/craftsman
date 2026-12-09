@@ -803,6 +803,24 @@ test("stop-gate: with work in flight the sweep keeps the session's ledger worktr
   }
 });
 
+test("stop-gate: a worktree this session prepared on a fresh branch at the pushed base is left alone by a Stop with nothing in flight (ARCH-STATE-23)", async () => {
+  const dir = makeFixture({ security: { enabled: false }, stopGate: { requireAcceptanceCriteria: false } });
+  pushBase(dir);
+  try {
+    const sid = "fresh-owned-session";
+    const mine = addMergedWorktree(dir, "fresh-unit", { fresh: true }); // no commit yet: at the base tip, so merged, but a unit about to start
+    const sessionDir = path.join(dir, ".git", ".craftsman", "sessions", sid);
+    fs.mkdirSync(sessionDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionDir, "worktrees.json"), JSON.stringify([mine.worktree]));
+    const stop = await runStopGate(dir, sid);
+    assert.doesNotMatch(stop.stdout, /"decision":"block"/);
+    assert.doesNotMatch(stop.stdout, /WORKTREE NOT SWEPT/);
+    assert.equal(fs.existsSync(mine.worktree), true, "the fresh worktree is kept");
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test("stop-gate: stop-worktree-kept names only worktrees the sweep skipped as in use, never a ledger entry it did not consider (ARCH-STATE-23)", async () => {
   const dir = makeFixture({ security: { enabled: false }, stopGate: { requireAcceptanceCriteria: false } });
   pushBase(dir);
