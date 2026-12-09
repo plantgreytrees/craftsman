@@ -19,6 +19,8 @@ export const SELF_NEVER = Object.freeze([
   ".craftsman/off", ".craftsman/doc-write-pending", ".craftsman/sessions/**/doc-write", ".craftsman/sessions/**/commands.json", ".craftsman/sessions/**/goal-tokens.json", ".craftsman/sessions/**/nonce-*",
   // The scope manifests: scope.mjs (a script, never a tool call) is their only writer, so a forged one cannot widen a unit.
   ".craftsman/sessions/**/scope*", ".craftsman/sessions/**/*worktree-binding*",
+  // The /auto run's marker and its force-block copy: written only by orchestrate-scope-guard.mjs and core.mjs (clearAutoMarker) from their own process, so a tool call cannot forge or remove one to lift the force block (ARCH-SAFETY-13, ARCH-LAND-31).
+  ".craftsman/sessions/**/auto-active", ".craftsman/sessions/**/auto-force",
   // The approval record gateFeature and runLanded trust: approval.mjs and repo-exec.mjs write it from their own process, so a forged one would pass the gate.
   ".craftsman/approvals/**",
   // The network push queue in the git common dir (repo-exec's enqueuePush is its only writer): root's unattended drain pushes what it holds with the user's credentials, so a forged entry must not reach it (ARCH-SAFETY-13, ARCH-LAND-36).

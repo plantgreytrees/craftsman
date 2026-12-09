@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { hasDocWriteGrant, loadConfig, enabled, safetyEnabled, commandInvoked, mintNonce, DOC_WRITER_COMMANDS, globToRe, STATE_DIR, PROJECT_ROOT, sidOf, sessionDir, logEvent, readStdin, readWorktreeBinding, mainCheckoutRoot, autoForceBlock } from "./lib/core.mjs";
+import { hasDocWriteGrant, loadConfig, enabled, safetyEnabled, commandInvoked, mintNonce, DOC_WRITER_COMMANDS, globToRe, STATE_DIR, PROJECT_ROOT, sidOf, sessionDir, logEvent, readStdin, readWorktreeBinding, readWorktreeBindings, mainCheckoutRoot, autoForceBlock } from "./lib/core.mjs";
 import { blankProse, forceBlocked, ownBranchesOf } from "./lib/force-block.mjs";
 import { shellSegments, UNEXPANDED } from "./lib/shell-words.mjs";
 import { SELF_SCOPED, SELF_NEVER, WRITER_VERBS, NEVER_TEXT, heldNever, heldScoped, namesProtected, safetyProjection, gitCommonDir, commonRel } from "./lib/self-protect.mjs";
@@ -1965,6 +1965,13 @@ if (tool === "Bash" && command) {
   }
   if (invocations("goal-token").length && !commandInvoked(sidOf(input), ["instruction", "auto"], { context: { stateDir: STATE_DIR } })) {
     denySelfDisable("goal-token.mjs outside /craftsman:instruction or /craftsman:auto");
+  }
+  // auto-end.mjs lifts the force block (ARCH-LAND-31), so only root, after /craftsman:auto, outside any unit, may run it (ARCH-AUTO-10).
+  if (invocations("auto-end").length) {
+    const inUnit = readWorktreeBindings(input).some((b) => b?.worktree_path && fs.existsSync(b.worktree_path)) || activeScopes(input).some((scope) => scope.worktree_path);
+    if (typeof input.agent_id === "string" && input.agent_id.trim()) denySelfDisable("auto-end.mjs from a subagent");
+    if (inUnit) denySelfDisable("auto-end.mjs under a live unit worktree binding or scope");
+    if (!commandInvoked(sidOf(input), ["auto"], { context: { stateDir: STATE_DIR } })) denySelfDisable("auto-end.mjs outside /craftsman:auto");
   }
   if (invocations("doc-write").some((arg) => arg !== "off") && !commandInvoked(sidOf(input), DOC_WRITER_COMMANDS, { context: { stateDir: STATE_DIR } })) {
     denySelfDisable("doc-write.mjs on outside /craftsman:plan, /craftsman:orchestrate, /craftsman:sync-docs, /craftsman:idea, /craftsman:architect or /craftsman:builtin-check");
