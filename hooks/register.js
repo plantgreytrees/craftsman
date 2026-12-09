@@ -10,7 +10,7 @@
 //             ARCH-SAFETY-09), starts once: command.run("goal"), else prompt.submit,
 //             else the band asks for /craftsman:auto-go (ARCH-MOD-02). A goal file
 //             nobody recorded is named in the band and never submitted as the user.
-// /craftsman:auto-go (commands/auto-go.md) answers with the newest goal file.
+// /craftsman:auto-go (commands/auto-go.md) answers with the newest goal file while this session's /auto marker is live, else says to run /auto.
 
 const GOALS = ".craftsman/instructions";
 const LAUNCHED = "craftsman.launched-goals";
@@ -90,18 +90,32 @@ function band({ plan, unit, tracker, context }) {
     context === null || context === undefined ? null : `ctx ${context}%`].filter(Boolean).join(" · ");
 }
 
+// /auto's marker for this session (`{plan, at}`, ARCH-AUTO-10) is live when it parses and its `at` is at most 24 h old.
+const AUTO_MARKER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+function autoMarkerLive(raw, now = Date.now()) {
+  try {
+    const at = Date.parse(JSON.parse(String(raw)).at);
+    return Number.isFinite(at) && now - at <= AUTO_MARKER_MAX_AGE_MS;
+  } catch { return false; }
+}
+
 const goalArgs = (text) => String(text).trim().replace(/^\/goal\s+/, "");
 
 export function register(on) {
   on("command.run", ($, e, next) => {
     if (e.command !== "craftsman:auto-go" && e.command !== "auto-go") return next(e);
     const none = { text: "No goal file under .craftsman/instructions — run /craftsman:auto <slug> first." };
-    return $.fs.list(GOALS)
-      .then((entries) => {
-        const goal = newestGoal(entries);
-        return goal ? $.fs.read(`${GOALS}/${goal.name}`).then((text) => ({ text: String(text).trim() })) : none;
-      })
-      .catch(() => none);
+    const idle = { text: "No live /craftsman:auto run in this session — run /craftsman:auto <slug> to start the next pass." };
+    return Promise.resolve()
+      .then(() => $.session.id({}))
+      .then((sid) => $.fs.read(`.craftsman/sessions/${sid}/auto-active`))
+      .then((raw) => (autoMarkerLive(raw) ? null : idle), () => idle)
+      .then((refusal) => refusal || $.fs.list(GOALS)
+        .then((entries) => {
+          const goal = newestGoal(entries);
+          return goal ? $.fs.read(`${GOALS}/${goal.name}`).then((text) => ({ text: String(text).trim() })) : none;
+        })
+        .catch(() => none));
   });
 
   on("turn.complete", async ($, e, next) => {

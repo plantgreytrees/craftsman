@@ -6,6 +6,6 @@ allowed-tools: Bash, Read
 
 # Auto-go
 
-When the craftsman mod is running it answers this command with the newest `.craftsman/instructions/<slug>.goal.txt`, so the goal starts as if typed (ARCH-MOD-02).
+The mod answers this with the newest `.craftsman/instructions/*.goal.txt` while this session's `/auto` marker is live (ARCH-MOD-02).
 
-You are reading this because the mod is not running (`-p`, `disableAllHooks`, or no mod support). Print the newest `.craftsman/instructions/*.goal.txt` in one fenced block with its path and `wc -c` count, and tell the user to paste it (ARCH-AUTO-07). Run nothing else.
+The mod is not running. If `.craftsman/sessions/<sid>/auto-active` is missing or its `at` is over 24 h old, say to run `/craftsman:auto <slug>`. Else print the newest goal file in a fenced block with its path and `wc -c`; the user pastes it (ARCH-AUTO-07). Run nothing else.
