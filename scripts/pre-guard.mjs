@@ -2026,7 +2026,7 @@ if (tool === "Bash" && command && docSide && cfg.docWriteGuard?.enabled !== fals
     process.exit(2);
   }
 }
-
+if (tool === "Bash" && command) await worktreeDeleteVerdictGate(); // ARCH-SAFETY-18: after the self-protection scan and the /auto force block; the gate is below the last cited range
 // The permission prompt that can still follow is not covered; the nonce expires after 60 seconds.
 for (const name of pendingNonces) mintNonce(sidOf(input), name, { context: { stateDir: STATE_DIR } });
 if (!file) process.exit(0); // no file: nothing to time or log
@@ -2336,4 +2336,16 @@ function unreadableReason(hit) {
   if (why) return ARG_FREE_WHY.has(why[1]) ? hit : "(command the parser cannot prove safe)";
   for (const [pattern, phrase] of ARG_FREE_HIT) if (pattern.test(hit)) return phrase;
   return "(a construct the parser cannot read)";
+}
+
+// ARCH-SAFETY-18: a Bash command that would delete a linked worktree or its branch without git's own safety is refused unless the
+// sweep's evidence holds. Exit 2 with the reason and the fix, never a hook ask (ARCH-STATE-16); the event holds the verdict's own
+// words and the command head, never the command text. Runs with safety on, whatever the doc-write grants say.
+async function worktreeDeleteVerdictGate() {
+  const { worktreeDeleteVerdict } = await import("./lib/worktree-delete.mjs");
+  const verdict = worktreeDeleteVerdict(command, { root: activeRoot, cwd: process.cwd() });
+  if (!verdict) return;
+  logEvent({ ms: Date.now() - T0, ev: "worktree_delete_blocked", sid: sidOf(input), what: verdict.what, reason: verdict.reason, head: commandHead(command), result: "blocked" });
+  process.stderr.write(`craftsman: ${verdict.what} is blocked: ${verdict.reason}. ${verdict.fix}\n`);
+  process.exit(2);
 }

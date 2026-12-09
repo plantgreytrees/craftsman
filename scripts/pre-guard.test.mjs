@@ -3235,3 +3235,109 @@ test("pre-guard: the cannot-read refusal logs reason, wrote and head, and no arg
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });
+
+// ARCH-SAFETY-18: a Bash command that would delete a linked worktree or its branch without git's own safety is refused through the hook
+// unless the sweep's evidence holds: exit 2, the reason and the fix on stderr, never a prompt.
+function deleteFixture() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-wdel-hook-")));
+  const g = (cwd, args) => { const r = spawnSync("git", args, { cwd, encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  g(dir, ["init", "-q", "-b", "main"]);
+  g(dir, ["config", "user.email", "t@example.com"]);
+  g(dir, ["config", "user.name", "t"]);
+  fs.writeFileSync(path.join(dir, ".gitignore"), ".worktrees/\n.craftsman/\n");
+  g(dir, ["add", "-A"]);
+  g(dir, ["commit", "-q", "-m", "init"]);
+  const bare = `${dir}-remote.git`;
+  spawnSync("git", ["init", "-q", "--bare", "-b", "main", bare]);
+  g(dir, ["remote", "add", "origin", bare]);
+  g(dir, ["push", "-q", "-u", "origin", "main"]);
+  const worktree = (name, { merged = true } = {}) => {
+    const wt = path.join(dir, ".worktrees", name);
+    g(dir, ["worktree", "add", "-q", "-b", `wt-${name}`, wt]);
+    fs.writeFileSync(path.join(wt, `${name}.txt`), `${name}\n`);
+    g(wt, ["add", "."]);
+    g(wt, ["commit", "-q", "-m", name]);
+    if (merged) { g(wt, ["rebase", "-q", "origin/main"]); g(wt, ["push", "-q", "origin", "HEAD:main"]); }
+    return wt;
+  };
+  return { dir, g, worktree, cleanup: () => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(bare, { recursive: true, force: true }); } };
+}
+
+test("pre-guard: an unsafe branch -D, forced worktree remove or rm of a worktree exits 2 with the reason and the fix, and never prompts (ARCH-SAFETY-18)", () => {
+  const t = deleteFixture();
+  try {
+    const dirty = t.worktree("dirty");
+    fs.writeFileSync(path.join(dirty, "scratch.txt"), "x\n");
+    t.worktree("gone", { merged: false });
+    t.g(t.dir, ["worktree", "remove", path.join(t.dir, ".worktrees", "gone")]);
+    for (const [command, reason, fix] of [
+      ["git branch -D wt-gone", /git branch -D is blocked: the branch would be lost: it is not merged/, /repo-exec\.mjs.*ask the user/],
+      [`git worktree remove --force ${dirty}`, /git worktree remove --force is blocked: .*1 uncommitted change/, /worktree-sweep\.mjs.*repo-exec\.mjs.*ask the user/],
+      [`rm -rf ${dirty}`, /rm of a linked worktree is blocked: .*uncommitted/, /worktree-sweep\.mjs.*repo-exec\.mjs.*ask the user/],
+      [`cd ${t.dir}/.worktrees && rm -rf dirty`, /rm of a linked worktree is blocked/, /worktree-sweep/],
+      ["rm -rf .worktrees/*", /a delete the guard cannot read that names a worktree directory is blocked/, /worktree-sweep/],
+    ]) {
+      const r = run(GUARD, t.dir, bash("wdel", command));
+      assert.equal(r.status, 2, command);
+      assert.match(r.stderr, reason, command);
+      assert.match(r.stderr, fix, command);
+      assert.equal(r.stdout.trim(), "", `no prompt JSON on stdout: ${command}`);
+    }
+  } finally { t.cleanup(); }
+});
+
+test("pre-guard: the safe forms of a worktree or branch delete exit 0 (ARCH-SAFETY-18)", () => {
+  const t = deleteFixture();
+  try {
+    const clean = t.worktree("tidy", { merged: false });
+    const dirty = t.worktree("dirty2");
+    fs.writeFileSync(path.join(dirty, "scratch.txt"), "x\n");
+    t.worktree("landed");
+    t.g(t.dir, ["worktree", "remove", path.join(t.dir, ".worktrees", "landed")]);
+    for (const command of [
+      "git branch -D wt-landed", "git branch -d wt-landed",       "rm -rf build", `rm -rf ${t.dir}/node_modules`, `rm ${dirty}/scratch.txt`, "git status", "git branch --list",
+    ]) { const r = run(GUARD, t.dir, bash("wdel", command)); assert.equal(r.status, 0, `${command}: ${r.stderr}`); }
+    assert.equal(run(GUARD, t.dir, bash("wdel", `rm -rf ${clean}`)).status, 0, "a clean worktree may go; its branch survives");
+    assert.equal(run(GUARD, t.dir, bash("wdel", `git worktree remove --force ${clean}`)).status, 0, "a clean worktree may be force-removed");
+    assert.equal(run(GUARD, t.dir, bash("wdel", `git worktree remove ${dirty}`)).status, 0, "without --force git judges it itself");
+    assert.equal(run(GUARD, t.dir, bash("wdel", `git worktree remove --force ${dirty}`)).status, 2);
+  } finally { t.cleanup(); }
+});
+
+test("pre-guard: worktree_delete_blocked is logged with the verdict and the command head, never the command text (ARCH-SAFETY-18)", () => {
+  const t = deleteFixture();
+  try {
+    const MARK = "zq7wdel";
+    t.g(t.dir, ["checkout", "-q", "-b", `${MARK}-work`]);
+    fs.writeFileSync(path.join(t.dir, "w.txt"), "w\n");
+    t.g(t.dir, ["add", "."]);
+    t.g(t.dir, ["commit", "-q", "-m", "w"]);
+    t.g(t.dir, ["checkout", "-q", "main"]);
+    const r = run(GUARD, t.dir, bash("wdel-log", `git branch -D ${MARK}-work`));
+    assert.equal(r.status, 2);
+    const events = fs.readFileSync(path.join(t.dir, ".craftsman", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.ev === "worktree_delete_blocked");
+    assert.equal(events.length, 1);
+    const [ev] = events;
+    assert.equal(ev.sid, "wdel-log");
+    assert.equal(ev.what, "git branch -D");
+    assert.equal(ev.head, "git");
+    assert.equal(ev.result, "blocked");
+    assert.equal(typeof ev.reason, "string");
+    assert.ok(!JSON.stringify(ev).includes(MARK), `no command text in the event: ${JSON.stringify(ev)}`);
+    assert.ok(r.stderr.includes(`${MARK}-work`), "the fix on stderr names the branch");
+  } finally { t.cleanup(); }
+});
+
+test("pre-guard: under /auto a forced worktree remove is still refused by the force block's own message (ARCH-SAFETY-18, ARCH-LAND-31)", () => {
+  const t = deleteFixture();
+  try {
+    const clean = t.worktree("auto-clean", { merged: false });
+    const sid = "wdel-auto";
+    fs.mkdirSync(path.join(t.dir, ".craftsman", "sessions", sid), { recursive: true });
+    fs.writeFileSync(path.join(t.dir, ".craftsman", "sessions", sid, "auto-active"), JSON.stringify({ plan: "p", at: new Date().toISOString() }));
+    const r = run(GUARD, t.dir, bash(sid, `git worktree remove --force ${clean}`));
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /git worktree remove --force is BLOCKED while \/craftsman:auto is active \(ARCH-LAND-05\)/);
+    assert.doesNotMatch(r.stderr, /worktree-sweep/);
+  } finally { t.cleanup(); }
+});

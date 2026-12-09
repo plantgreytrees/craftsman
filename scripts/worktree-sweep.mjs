@@ -122,35 +122,51 @@ function ignoredData(worktree, disposable) {
   return out.split("\n").filter((l) => l.startsWith("!! ")).map((l) => l.slice(3).replace(/\/$/, "")).filter((rel) => !isDisposable(rel));
 }
 
+// The facts about one worktree entry, with no policy: the sweep and the delete guard (ARCH-SAFETY-18) both read these, so neither holds a
+// second test of what is safe to lose. `ignored` is the non-disposable ignored paths (null when status is unreadable): the sweep asks
+// for it only of a clean merged worktree, `all` asks for it of any clean one. `fresh` is the freshBranch() answer.
+export function worktreeEvidence(root, entry, { refs = baseRefs(root), config = sweepConfig(root), cwd = process.cwd(), all = false } = {}) {
+  const exists = fs.existsSync(entry.path);
+  let dirty = null;
+  if (exists) {
+    try { dirty = git(entry.path, ["status", "--porcelain", "--untracked-files=all"]).split("\n").filter(Boolean).length; }
+    catch { dirty = null; }
+  }
+  const merged_into = entry.branch ? mergedInto(root, entry.branch, refs) : null;
+  // only a clean, merged worktree reaches the ignored-file check, so only then is it worth a second status call
+  const ignored = exists && dirty === 0 && (all || (entry.branch && merged_into)) ? ignoredData(entry.path, config.disposable) : [];
+  const ownerAlive = entry.locked ? lockOwnerAlive(entry.lock_reason) : false;
+  const fresh = Boolean(entry.branch && merged_into && config.freshBranchDays > 0 && freshBranch(root, entry.branch, config.freshBranchDays));
+  return { exists, dirty, merged_into, ignored, ownerAlive, fresh, inCwd: inside(cwd, entry.path) };
+}
+
+// The same two facts for a branch alone: which remote-tracking base ref holds it, and whether it is a fresh branch at the base tip.
+export function branchEvidence(root, branch) {
+  const merged_into = mergedInto(root, branch, baseRefs(root));
+  const days = sweepConfig(root).freshBranchDays;
+  return { merged_into, fresh: Boolean(merged_into && days > 0 && freshBranch(root, branch, days)) };
+}
+
 export function listWorktrees(root, { cwd = process.cwd() } = {}) {
   const entries = parsePorcelain(git(root, ["worktree", "list", "--porcelain"]));
   const refs = baseRefs(root);
   const config = sweepConfig(root);
   return entries.slice(1).map((entry) => {
-    const exists = fs.existsSync(entry.path);
-    let dirty = null;
-    if (exists) {
-      try { dirty = git(entry.path, ["status", "--porcelain", "--untracked-files=all"]).split("\n").filter(Boolean).length; }
-      catch { dirty = null; }
-    }
+    const { exists, dirty, merged_into, ignored, ownerAlive, fresh, inCwd } = worktreeEvidence(root, entry, { refs, config, cwd });
     const isClaudeWorktree = entry.path.split(path.sep).join("/").includes("/.claude/worktrees/");
-    const merged_into = entry.branch ? mergedInto(root, entry.branch, refs) : null;
-    // only a clean, merged worktree reaches the ignored-file check, so only then is it worth a second status call
-    const ignored = exists && entry.branch && merged_into && dirty === 0 ? ignoredData(entry.path, config.disposable) : [];
-    const ownerAlive = entry.locked ? lockOwnerAlive(entry.lock_reason) : false;
     let keep = null;
     if (!exists || entry.prunable) keep = null; // stale admin entry — `worktree prune` handles it
     else if (!entry.branch) keep = "detached HEAD";
     else if (entry.branch.startsWith("feature/")) keep = "feature branch"; // long-lived (ARCH-LAND-09)
     else if (isClaudeWorktree && !config.sweepClaudeWorktrees) keep = "Claude Code's own worktree (worktrees.sweepClaudeWorktrees is off)";
     else if (!merged_into) keep = "not merged into the base branch";
-    else if (config.freshBranchDays > 0 && freshBranch(root, entry.branch, config.freshBranchDays)) keep = "no commits of its own yet";
+    else if (fresh) keep = "no commits of its own yet";
     else if (dirty === null) keep = "status unreadable";
     else if (dirty > 0) keep = `${dirty} uncommitted change(s)`;
     else if (ignored === null || ignored.length) {
       keep = ignored === null ? "status unreadable" : `ignored file(s) that are not disposable: ${ignored.slice(0, 3).join(", ")}${ignored.length > 3 ? ", …" : ""}`;
     }
-    else if (inside(cwd, entry.path)) keep = "current working directory";
+    else if (inCwd) keep = "current working directory";
     else if (entry.locked && ownerAlive !== false) keep = ownerAlive === null ? `locked: ${entry.lock_reason || "(no reason)"}` : "locked by a live session";
     return {
       path: entry.path,

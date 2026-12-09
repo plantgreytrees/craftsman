@@ -38,7 +38,10 @@ const HOLDS = {
   "ARCH-SAFETY-11": { "hooks/run.sh": ["guard_cannot_act", "ARCH-SAFETY-11"] },
   "ARCH-SAFETY-12": { "scripts/lib/settings-merge.mjs": ["SANDBOX_BLOCK", "function merge"] },
   "ARCH-SAFETY-16": { "scripts/lib/settings-merge.mjs": ["SANDBOX_BLOCK"] },
-  "ARCH-SAFETY-18": { "scripts/worktree-sweep.mjs": ["mergedInto", "keep"] },
+  "ARCH-SAFETY-18": {
+    "scripts/worktree-sweep.mjs": ["mergedInto", "keep", "worktreeEvidence"], "scripts/lib/worktree-delete.mjs": ["worktreeDeleteVerdict"],
+    "scripts/pre-guard.mjs": ["worktreeDeleteVerdict", "worktree_delete_blocked"],
+  },
   "ARCH-SAFETY-19": { "scripts/pre-guard.mjs": ["gitTargets", "Git mutation blocked", "environment assignment prefix", "cannot read that writes"] },
   "ARCH-SAFETY-20": { "scripts/lib/settings-merge.mjs": ["sandboxGaps", "settingsNotices"] },
   "ARCH-SAFETY-21": { "scripts/pre-guard.mjs": ["cannot read that writes", "commandHead"] },
