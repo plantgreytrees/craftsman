@@ -338,10 +338,10 @@ export function spendRunnerDispatch(sid, context = null) {
   } catch {}
   return left >= 1;
 }
-// /auto's marker (ARCH-AUTO-06, ARCH-LAND-05): `{plan, at}` in the root session dir,
-// never live past a day. Runner grants (autoActive) need a PENDING/IN_PROGRESS row or none yet;
-// the force block (autoForceBlock) also holds while PARKED/BLOCKED rows await Phase C, until every
-// row lands, and through Phase C: clearAutoMarker copies the marker to `auto-force` (autoActive ignores it).
+// /auto's marker (ARCH-AUTO-06, ARCH-LAND-05): `{plan, at}` in the root session dir, never live past a day. Runner grants (autoActive) need a PENDING/IN_PROGRESS row or none yet;
+// the force block (autoForceBlock) also holds while PARKED/BLOCKED rows await Phase C, until every row lands, and through Phase C: clearAutoMarker copies the marker to `auto-force` (autoActive ignores it).
+// Stated limit: after Finish, `auto-force` keeps the force block while any family row (follow-up rows included) is not MERGED or COMPLETE, for up to 24 h from the original marker's `at` (not renewed),
+// so a manual force push, hard reset or forced worktree removal in that window is refused too; the predicate is unchanged (owner decision).
 export const AUTO_MARKER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // FEATURE_MERGED is still open: the feature is not landed (ARCH-AUTO-08).
 const OPEN_STATUSES = new Set(["PENDING", "IN_PROGRESS", "FEATURE_MERGED"]);
