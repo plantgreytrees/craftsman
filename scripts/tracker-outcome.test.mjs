@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitRootedTmp } from "./lib/fixture-root.mjs";
 import { STATE_DIR } from "./lib/core.mjs";
-import { currentState, ledgerPath, transition as rawTransition } from "./tracker.mjs";
+import { currentState, ledgerPath, manifestTargets, transition as rawTransition } from "./tracker.mjs";
 
 // The in-process cases name a session of their own. A transition with no session_id that sets origin is refused
 // while any session holds an /auto marker under the real state dir, and a unit run is exactly such a time.
@@ -393,4 +393,27 @@ test("a parent cycle fails open: the transition succeeds, no outcome key, no anc
   assert.equal(event.status, "PENDING");
   assert.equal("outcome" in manifestOf(root, "cyc-a"), false);
   assert.equal(fs.existsSync(path.join(root, ".craftsman", "runs", "cyc-b.json")), false);
+});
+
+// manifestTargets (ARCH-TRACKER-01): the pure ancestor walk behind manifestQuietly's re-sync.
+test("manifestTargets: a cyclic index terminates and lists each plan once", () => {
+  const index = new Map([["tt-a", { parent: "tt-b" }], ["tt-b", { parent: "tt-a" }]]);
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md"], [], index), ["docs/plans/tt-a.md", "docs/plans/tt-b.md"]);
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md", "docs/plans/tt-b.md"], [], index), ["docs/plans/tt-a.md", "docs/plans/tt-b.md"]);
+});
+
+test("manifestTargets: a self-parent terminates", () => {
+  const index = new Map([["tt-a", { parent: "tt-a" }]]);
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md"], [], index), ["docs/plans/tt-a.md"]);
+});
+
+test("manifestTargets: a null index gives just the plans", () => {
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md", "docs/plans/tt-a.md", "docs/plans/tt-c.md"], [], null), ["docs/plans/tt-a.md", "docs/plans/tt-c.md"]);
+});
+
+test("manifestTargets: a row's own plan path is preferred over docs/plans/<slug>.md", () => {
+  const index = new Map([["tt-a", { parent: "tt-p" }], ["tt-p", {}]]);
+  const rows = [{ plan: "elsewhere/plans/tt-p.md" }];
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md"], rows, index), ["docs/plans/tt-a.md", "elsewhere/plans/tt-p.md"]);
+  assert.deepEqual(manifestTargets(["docs/plans/tt-a.md"], [], index), ["docs/plans/tt-a.md", "docs/plans/tt-p.md"]);
 });
