@@ -44,7 +44,7 @@ test("auto.md: Phase C ends the /auto marker through auto-end.mjs before it buil
 
 test("auto.md: Phase C stops and reports when auto-end says ended:false while origin is still refused (ARCH-AUTO-10)", () => {
   const again = section(auto, "## Phase C — Ask again");
-  assert.match(again, /`ended:false` while `tracker\.mjs` still refuses `origin` means stop and report/);
+  assert.match(again, /`ended:false` while `tracker\.mjs` still refuses `origin`, or a non-zero exit, means stop and report/);
 });
 
 test("auto.md: Phase C builds its round from ledger decisions; the runner parks through tracker.mjs with one (ARCH-TRACKER-03, LAND-06)", () => {
@@ -77,8 +77,7 @@ test("auto.md: every run ends by listing the remaining rows and prompting to con
   const finish = section(auto, "## Finish");
   assert.match(finish, /End \*\*every\*\* run by printing `tracker\.mjs outcome <slug>`'s line first, then the remaining rows/);
   assert.match(finish, /follow-ups counted apart/);
-    assert.doesNotMatch(finish, /Repeat B–C until the outcome is delivered/);
-  assert.match(finish, /prompting to continue: every next pass starts with `\/craftsman:auto <slug>`, which writes the marker again, never straight at Phase B \(ARCH-AUTO-03\)/);
+  assert.match(finish, /prompting to continue only until the outcome is `delivered` \(follow-ups never hold it\): every next pass starts with `\/craftsman:auto <slug>`, which writes the marker again, never straight at Phase B \(ARCH-AUTO-03\)/);
   assert.doesNotMatch(finish, /until every row for the slug is COMPLETE/);
 });
 
