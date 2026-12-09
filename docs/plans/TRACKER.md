@@ -260,7 +260,7 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-auto-force-lifetime | core.mjs auto-force, auto-end.test.mjs | PENDING | — | 2026-12-09 |
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-auto-go-after-end | commands/auto-go.md, hooks/register.js | PENDING | — | 2026-12-09 |
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-auto-md-trim-meaning | commands/auto.md | PENDING | — | 2026-12-09 |
-| [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-purge-manifest-kept-event | tracker.mjs purgePlan | PENDING | — | 2026-12-05 |
+| [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-purge-manifest-kept-event | tracker.mjs purgePlan | IN_PROGRESS | unit-runner | 2026-12-09 |
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | followup-seen-guard-test | tracker-outcome.test.mjs | PENDING | — | 2026-12-05 |
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | r1-origin-autonomous | tracker.mjs writeTransition | COMPLETE | all 2 acceptance criteria ticked; landed direct on main at 95a836d10f19f3ee37c7… | 2026-12-05 |
 | [scrutinise-scrutinise-run-outcome-clarity](./scrutinise-scrutinise-run-outcome-clarity.md) | r2-origin-auto-active | tracker.mjs writeTransition | COMPLETE | all 2 acceptance criteria ticked; merged into main as 825c8fd; pushed (origin/m… | 2026-12-09 |
@@ -314,6 +314,11 @@ Only touch rows you created; never prune foreign rows without `/sync-docs --trac
 | [skill-description-rewrites](./skill-description-rewrites.md) | sdr-rewrite | one rewrite + after + held-out runs | COMPLETE | all 3 acceptance criteria ticked; merged f9451e1 (rewrite 8d58caa: sd 102, tdd … | 2026-11-25 |
 | [skill-description-rewrites](./skill-description-rewrites.md) | sdr-test-derive | evals.test derives skills from skills/ | COMPLETE | all 2 acceptance criteria ticked; merged a9113f4 (commit 60459b6): evals.test d… | 2026-11-25 |
 | [sweep-keeps-fresh-worktrees](./sweep-keeps-fresh-worktrees.md) | sweep-fresh-branch | scripts/worktree-sweep.mjs | COMPLETE | all 6 acceptance criteria ticked; merged to main at 4cf7cce459975096d59ddca020a… | 2026-12-09 |
+| [unattended-run-friction](./unattended-run-friction.md) | cites-repoint | scripts/safety-cites.test.mjs, agents/scrutineer.md | PENDING | — | 2026-12-09 |
+| [unattended-run-friction](./unattended-run-friction.md) | init-settings-notice | scripts/lib/settings-merge.mjs, scripts/init.mjs | PENDING | — | 2026-12-09 |
+| [unattended-run-friction](./unattended-run-friction.md) | readonly-narrowing | scripts/pre-guard.mjs read-only narrowing | PENDING | — | 2026-12-09 |
+| [unattended-run-friction](./unattended-run-friction.md) | selfguard-event | scripts/pre-guard.mjs selfguard event fields | PENDING | — | 2026-12-09 |
+| [unattended-run-friction](./unattended-run-friction.md) | worktree-delete-guard | scripts/lib/worktree-delete.mjs, scripts/worktree-sweep.mjs, scripts/pre-guard.mjs | PENDING | — | 2026-12-09 |
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | bypass-flags-2 | scripts/pre-guard.mjs | COMPLETE | all 1 acceptance criteria ticked; commit 295ba6c on feat/scrutinise-fixes-and-s… | 2026-10-21 |
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | bypass-flags-3 | scripts/pre-guard.mjs | PENDING | planned from /scrutinise --deep round 2 | 2026-10-21 |
 | [scrutinise-fixes-and-safety](../../scrutinise-fixes-and-safety) | config-keys-protected | scripts/pre-guard.mjs | COMPLETE | SAFETY_CONFIG_KEYS in scripts/lib/self-protect.mjs:43-48; approval keys added i… | 2026-10-24 |

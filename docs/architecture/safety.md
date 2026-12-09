@@ -94,3 +94,39 @@ Trade-offs and known limits:
 - **Stated limits of the doc-deletion guard** (owner, 2026-11-02, under ARCH-SAFETY-17; the guard of ARCH-DOCS-07 and ARCH-STATE-16): an alias in another repository's config reached through `git -C <dir>` or an earlier `cd`/`pushd`; the self-protection scan reading `$'…'`/`$"…"`-decoded names; positional parameters set other than by `set` (a function call); a nested array subscript in a default assignment (`${z[a[1]]=l}`); and the cost of the `${a[` subscript scan on very long text. Each was found by a scrutinise round and left to the sandbox.
 - **Stated limits found in review round 5** (owner, 2026-11-03, under ARCH-SAFETY-15: five rounds of hardening the Bash text guard each found four or five fresh spellings, most older than the reviewed range, so these are recorded in ARCH-SAFETY-13 and left to the sandbox; their follow-up rows are cancelled): `find -delete` and `-exec rm` miss the queue, `.git/modules/**` and commondir/gitdir (`followup-find-delete-stale-consumer`); a glob in the last path segment onto a `**/`-anchored never-written file (`followup-last-segment-glob`); the gitfile refusal reads literal targets only (`followup-gitfile-spellings`); a link source built from `$PWD`, `$(pwd)` or `~+` (`followup-dynamic-link-source`); several `-t` options with a large source can push the guard past its 10 s hook timeout (`followup-multi-target-latency`). Round 6 added two more, recorded the same way: a gitfile replaced across two commands, and an option after the operands read as the destination.
 - Still refused on purpose: `echo` prose that names a setter next to a safety variable, an unquoted `<<EOF` body, and any unreadable command that can write and names craftsman state.
+
+## Unattended-run friction amendments (2026-12-09, owner-approved)
+_Verified at `95232ce`. Source: [unattended-run-friction](../ideas/unattended-run-friction.md), validated by one isolated analyst; every repo claim was checked at its line._
+
+**Status: decided, not yet implemented.**
+
+Recursive deletes prompt on this machine because of two ask rules in the owner's settings, and nothing can override an ask rule. The owner will remove them once the sandbox is on. From then on a delete inside the project is silent, so craftsman adds one check for the case that can lose work: deleting a worktree or branch that is not merged. The same work measures, then narrows, the guard's refusals of harmless read-only commands.
+
+```mermaid
+flowchart LR
+  bash["Bash call"] --> pre["pre-guard (PreToolUse)"]
+  pre -->|"rm of a worktree path, worktree remove --force, branch -D"| del["worktree-delete.mjs"]
+  del -->|"one target"| ev["worktree-sweep.mjs evidence function<br/>merged into remote base, clean, no live lock"]
+  sweep["Stop / SessionStart sweep"] --> ev
+  ev -->|safe| run["command runs"]
+  ev -->|not safe| refuse["exit 2: keep reason + the safe command<br/>never a prompt"]
+  pre -->|"cannot read + names craftsman state"| log["selfguard event: reason, write condition, command head"]
+  init["/craftsman:init preview"] -.->|"names rm asks and misplaced sandbox keys, changes nothing"| owner(["owner's settings files"])
+```
+
+| id | decision | why | rejected alternatives |
+|---|---|---|---|
+| ARCH-SAFETY-18 | Pre-guard refuses a forced worktree removal, a `git branch -D` or an `rm` of a literal worktree path unless the sweep's own evidence says nothing is lost. The refusal names the safe command. An unreadable target is refused only when the command names a worktree directory. | Once the `rm` asks are gone the sandbox allows the whole project, so nothing else stands between a wrong `rm -rf` and unpushed work (owner request 2026-12-09). Reusing the sweep's test keeps one definition of "safe". | Asking once: a hook ask reaches the permission prompt even in auto mode, which is the hang this work removes. No guard, advice only: a habitual `rm -rf` of a worktree still succeeds silently. Refusing every unreadable delete: it would refuse about 110 temp and scratch deletes per 60 sessions. A second evidence test in the guard: two definitions drift. |
+| ARCH-SAFETY-19 (replaces 17) | Same rule with two changes. The guard list gains the delete guard. The harmless forms gain a fully read command made only of read-only commands (loops and literal assignments included) and a redirect that only duplicates a descriptor or goes to `/dev/null`. Every pinned refusal stays. | The repo's event log holds 237 "cannot read that writes" refusals, many on read-only chains with `2>&1`, plus refusals of read-only loops. They cost retries in every long run. | Resolving literal variables (`W=/path; rm -rf "$W/x"`): removes more friction but loosens a pinned refusal. Advice text only: no safety change, but the retries stay. |
+| ARCH-SAFETY-20 | `/craftsman:init`'s preview names a leftover `Bash(rm …)` ask and any sandbox key placed at the top level of a settings file. It changes nothing and offers no `allowWrite` entry. | The owner's file holds `autoAllowBashIfSandboxed`, `filesystem` and `excludedCommands` outside `sandbox`, where they most likely have no effect; the earlier fix silently did nothing. | A SessionStart line: always-loaded bytes for a one-time fix. Init offering `allowWrite`: a machine-specific path, ignored on Linux when missing, and an amendment to ARCH-SAFETY-16. |
+| ARCH-SAFETY-21 | The cannot-read event records the parser's reason, what made it a write, and the command head. It lands before any narrowing. | Today the event holds one fixed string, so nobody can tell which refusals a narrowing would remove. | Logging the full command: it puts command text that names state files into the log. |
+
+Trade-offs and known limits:
+- **The delete guard is accident prevention.** A variable target, a glob, `find -delete`, a script or an interpreter passes unless the command names a worktree directory.
+- **A fresh branch reads as merged.** The evidence is ancestry, so a just-created branch at the base tip counts as safe. The open plan [sweep-keeps-fresh-worktrees](../plans/sweep-keeps-fresh-worktrees.md) fixes this for the sweep and lands first; the delete guard uses its result.
+- **The "sets a safety variable" refusals stay** (163 in the event log). ARCH-SAFETY-13 keeps that false positive by decision.
+- **Outside the project the boundary is the sandbox plus the auto-mode classifier on unsandboxed retries**, not a hard wall (owner decision 2026-12-09). Closing it with `allowUnsandboxedCommands: false` would break root's network step.
+- **Order.** The owner removes the two `rm` asks only after the delete guard has landed.
+- **Not decided here.** The repeated-blocker loop and the write-folder question are investigations; no rule exists for them yet.
+
+Glossary: a *linked worktree* is a second checkout of the repository made by `git worktree add`. An *ask rule* is a Claude Code permission entry that always prompts a person.
