@@ -1969,7 +1969,11 @@ if (tool === "Bash" && command) {
   if (invocations("goal-token").length && !commandInvoked(sidOf(input), ["instruction", "auto"], { context: { stateDir: STATE_DIR } })) {
     denySelfDisable("goal-token.mjs outside /craftsman:instruction or /craftsman:auto");
   }
-  // auto-end.mjs lifts the force block (ARCH-LAND-31), so only root, after /craftsman:auto, outside any unit, may run it (ARCH-AUTO-10).
+  // auto-end.mjs ends the run's marker (clearAutoMarker), which removes the runner grants and the tracker origin refusal;
+  // the copy it leaves in auto-force keeps the force block (autoForceBlock, scripts/lib/core.mjs:406).
+  // So only root may run it, after /craftsman:auto and outside any unit (ARCH-AUTO-10).
+  // Stated limit (ARCH-SAFETY-19): this reads the command text only, so another spelling (`nodejs`) or a direct import
+  // of core.mjs's clearAutoMarker is not caught.
   if (invocations("auto-end").length) {
     const inUnit = readWorktreeBindings(input).some((b) => b?.worktree_path && fs.existsSync(b.worktree_path)) || activeScopes(input).some((scope) => scope.worktree_path);
     if (typeof input.agent_id === "string" && input.agent_id.trim()) denySelfDisable("auto-end.mjs from a subagent");
