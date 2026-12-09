@@ -1921,7 +1921,7 @@ if (tool === "Bash" && command) {
   // writes is unknown. Fail closed when such a command can write and also names craftsman state.
   const bare = command.replace(/['"\\]/g, ""), unreadable = allHits.find((h) => h.startsWith("("));
   // ARCH-SAFETY-21: the event holds the parser's reason, the first condition that made it a write, and the command head; never the command text.
-  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? "writer-word" : WRITE_ANY_TEXT.test(bare) ? "removal-word" : "";
+  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? (unreadable ? writerKind(bare) : "writer-word") : WRITE_ANY_TEXT.test(bare) ? "removal-word" : "";
   if (unreadable && wrote && namesProtected(command)) {
     denySelfDisable("a command the guard cannot read that writes and names craftsman state", undefined, { reason: unreadableReason(unreadable), wrote, head: commandHead(command) });
   }
@@ -2352,4 +2352,13 @@ async function worktreeDeleteVerdictGate() {
   logEvent({ ms: Date.now() - T0, ev: "worktree_delete_blocked", sid: sidOf(input), what: verdict.what, reason: verdict.reason, head: commandHead(command), result: "blocked" });
   process.stderr.write(`craftsman: ${verdict.what} is blocked: ${verdict.reason}. ${verdict.fix}\n`);
   process.exit(2);
+}
+
+// ARCH-SAFETY-21: which kind of writer made a cannot-read command a write, for the selfguard event only (the refusal never reads it).
+// A removal verb (the RM_LIKE verbs) standing at command position, with no other writer in the text, is the removal-word; the rest
+// are writer-words. Called only when the parser gave up (`unreadable`), so an ordinary Bash call pays nothing.
+function writerKind(bare) {
+  const removal = new RegExp(`${AT_COMMAND}(?:${[...RM_LIKE].join("|")})(?=[ \\t\\n]|$)`);
+  const other = new RegExp(`\\b(?:${[...WRITE_VERBS, ...OTHER_WRITERS].filter((verb) => verb !== "sed" && verb !== "perl").join("|")})\\b|${INPLACE_TEXT}`);
+  return removal.test(bare) && !other.test(bare) ? "removal-word" : "writer-word";
 }

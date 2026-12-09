@@ -3216,7 +3216,15 @@ test("pre-guard: the cannot-read refusal logs reason, wrote and head, and no arg
     // The parser's own reason embeds the argument for these (a target it cannot resolve, a pathspec): the event must not.
     { wrote: "writer-word", command: `touch $${MARK}/x .craftsman/off` },
     { wrote: "redirect", command: `tee .craftsman/off > $${MARK}/x` },
-    { wrote: "writer-word", command: `git mv ':(top)${MARK}' .craftsman/off` },  ];
+    { wrote: "writer-word", command: `git mv ':(top)${MARK}' .craftsman/off` },
+    // A removal verb at command position is what made it a write (rm is read by the removal gate before this refusal, so mv and
+    // truncate reach it); as an argument, or beside another writer, it is not.
+    { wrote: "removal-word", command: `(cd ${MARK}; mv .craftsman/off x)` },
+    { wrote: "removal-word", command: `truncate -s0 $${MARK}/x .craftsman/off` },
+    { wrote: "removal-word", command: `(rm ${MARK}/x; mv .craftsman/off x)` },
+    { wrote: "writer-word", command: `(touch ${MARK}/x .craftsman/off; echo mv)` },
+    { wrote: "writer-word", command: `touch $${MARK}/x .craftsman/off; mv x y` },
+  ];
   for (const row of rows) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-selfguard-"));
     try {
