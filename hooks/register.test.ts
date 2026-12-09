@@ -40,6 +40,13 @@ const engine = {
         return { value: [{ plan: "docs/plans/p.md", unit: "u1", status: "MERGED" }, { plan: "docs/plans/p.md", unit: "u2", status: "IN_PROGRESS" }]
           .map((r) => JSON.stringify(r)).join("\n") };
       }
+      // /auto's marker for this session: {plan, at}; absent, unreadable or over 24 h old means no live run
+      if (p.endsWith("/sessions/sid1/auto-active")) {
+        if (scenario.includes("marker-live")) return { value: JSON.stringify({ plan: "docs/plans/p.md", at: new Date(Date.now() - 3600 * 1000).toISOString() }) };
+        if (scenario.includes("marker-stale")) return { value: JSON.stringify({ plan: "docs/plans/p.md", at: new Date(Date.now() - 25 * 3600 * 1000).toISOString() }) };
+        if (scenario.includes("marker-garbage")) return { value: "not json" };
+        throw new Error(`no such file ${p}`);
+      }
       if (p.endsWith("x.goal.txt")) return { value: "/goal Deliver x.\n" };
       if (p.endsWith("y.goal.txt")) return { value: "/goal Injected y.\n" };
       // craftsman's per-session record of the goal files it wrote (ARCH-SAFETY-09)
@@ -94,11 +101,26 @@ describe("craftsman mod", () => {
   });
 
   test("with neither, the band asks for /craftsman:auto-go, which answers with the goal", { plugins: [engine] }, async (t) => {
-    const log = await turn(t, "no-goal-command no-submit");
+    const log = await turn(t, "no-goal-command no-submit marker-live");
     const status = log.filter((l) => l.status).pop().status;
     expect(status.includes("type /craftsman:auto-go to launch x.goal.txt")).toBe(true);
     const go = await t.command.run({ command: "craftsman:auto-go", args: "" });
     expect(go.text).toBe("/goal Deliver x.");
+  });
+
+  test("auto-go refuses without a live /auto marker: missing, stale (over 24 h) or unreadable (ARCH-MOD-02)", { plugins: [engine] }, async (t) => {
+    const refusal = "No live /craftsman:auto run in this session — run /craftsman:auto <slug> to start the next pass.";
+    for (const scenario of ["no-goal-command no-submit", "marker-stale", "marker-garbage"]) {
+      await turn(t, scenario);
+      const go = await t.command.run({ command: "craftsman:auto-go", args: "" });
+      expect(go.text).toBe(refusal);
+      expect((await t.command.run({ command: "auto-go", args: "" })).text).toBe(refusal);
+    }
+  });
+
+  test("auto-go with a live marker answers with the goal", { plugins: [engine] }, async (t) => {
+    await turn(t, "marker-live");
+    expect((await t.command.run({ command: "auto-go", args: "" })).text).toBe("/goal Deliver x.");
   });
 
   test("a goal file craftsman did not record a token for is shown, never submitted", { plugins: [engine] }, async (t) => {
