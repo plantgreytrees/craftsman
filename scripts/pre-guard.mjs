@@ -1921,7 +1921,7 @@ if (tool === "Bash" && command) {
   // writes is unknown. Fail closed when such a command can write and also names craftsman state.
   const bare = command.replace(/['"\\]/g, ""), unreadable = allHits.find((h) => h.startsWith("("));
   // ARCH-SAFETY-21: the event holds the parser's reason, the first condition that made it a write, and the command head; never the command text.
-  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? (unreadable ? writerKind(bare) : "writer-word") : WRITE_ANY_TEXT.test(bare) ? "removal-word" : "";
+  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? (unreadable ? writerKind(bare) : "writer-word") : WRITE_ANY_TEXT.test(bare) ? "writer-word" : "";
   if (unreadable && wrote && namesProtected(command)) {
     denySelfDisable("a command the guard cannot read that writes and names craftsman state", undefined, { reason: unreadableReason(unreadable), wrote, head: commandHead(command) });
   }

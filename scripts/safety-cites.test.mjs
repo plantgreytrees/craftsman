@@ -44,7 +44,7 @@ const HOLDS = {
   },
   "ARCH-SAFETY-19": { "scripts/pre-guard.mjs": ["gitTargets", "Git mutation blocked", "environment assignment prefix", "cannot read that writes"] },
   "ARCH-SAFETY-20": { "scripts/lib/settings-merge.mjs": ["sandboxGaps", "settingsNotices"] },
-  "ARCH-SAFETY-21": { "scripts/pre-guard.mjs": ["cannot read that writes", "commandHead"] },
+  "ARCH-SAFETY-21": { "scripts/pre-guard.mjs": ["cannot read that writes", "commandHead", "writerKind"] },
 };
 
 function citesOf(ruleId) {
