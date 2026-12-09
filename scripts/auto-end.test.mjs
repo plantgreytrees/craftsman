@@ -140,3 +140,59 @@ test("an unlink error other than no-marker exits non-zero and changes nothing", 
   assert.ok(fs.statSync(dir).isDirectory(), "the directory stays");
   assert.equal(fs.existsSync(forceFile(root, MINE)), false, "no auto-force written");
 });
+
+// ARCH-AUTO-10 / ARCH-LAND-31 lifetime: auto-force holds up to 24 h from the original marker's `at`, however the rows stand.
+const HOUR = 60 * 60 * 1000;
+function writeForce(root, sid, plan, ageMs) {
+  const dir = path.dirname(forceFile(root, sid));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(forceFile(root, sid), JSON.stringify({ plan, at: new Date(Date.now() - ageMs).toISOString() }) + "\n");
+}
+const guard = (root, sid, command) => spawnSync(process.execPath, [path.join(HERE, "pre-guard.mjs")], {
+  cwd: root, env: childEnv(root), encoding: "utf8", input: JSON.stringify({ session_id: sid, tool_name: "Bash", tool_input: { command } }),
+});
+
+test("an auto-force older than 24 h no longer holds; a younger one does", () => {
+  const root = fixture();
+  seedRow(root, "PARKED");
+  writeForce(root, MINE, "kid", 23 * HOUR);
+  assert.deepEqual(probe(root, MINE), { active: false, force: true }, "23 h old, PARKED row: holds");
+  writeForce(root, MINE, "kid", 25 * HOUR);
+  assert.deepEqual(probe(root, MINE), { active: false, force: false }, "25 h old: expired despite the PARKED row");
+});
+
+test("a null-plan marker copied into auto-force holds until it expires", () => {
+  const root = fixture();
+  seedRow(root, "MERGED");
+  fs.mkdirSync(path.dirname(markerFile(root, MINE)), { recursive: true });
+  fs.writeFileSync(markerFile(root, MINE), JSON.stringify({ plan: null, at: new Date(Date.now() - 2 * HOUR).toISOString() }) + "\n");
+  assert.equal(end(root, { session_id: MINE }).status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(forceFile(root, MINE), "utf8")).plan, null, "auto-force carries the null plan");
+  assert.equal(probe(root, MINE).force, true, "null plan holds although every row is MERGED");
+  writeForce(root, MINE, null, 25 * HOUR);
+  assert.equal(probe(root, MINE).force, false, "expired");
+});
+
+test("with only auto-force present and a PARKED family row, pre-guard denies git push --force origin main", () => {
+  const root = fixture();
+  seedRow(root, "PARKED");
+  writeForce(root, MINE, "kid", HOUR);
+  assert.equal(fs.existsSync(markerFile(root, MINE)), false, "no auto-active");
+  const denied = guard(root, MINE, "git push --force origin main");
+  assert.equal(denied.status, 2, denied.stderr);
+  assert.match(denied.stderr, /BLOCKED/);
+  writeForce(root, MINE, "kid", 25 * HOUR);
+  assert.notEqual(guard(root, MINE, "git push --force origin main").status, 2, "expired auto-force: the force block is off");
+});
+
+test("when auto-force cannot be written, auto-end exits non-zero and auto-active stays", () => {
+  const root = fixture();
+  seedRow(root, "PARKED");
+  mark(root, [MINE]);
+  fs.mkdirSync(forceFile(root, MINE), { recursive: true });
+  const done = end(root, { session_id: MINE });
+  assert.notEqual(done.status, 0);
+  assert.ok(done.stderr.trim().length > 0, "the message reaches stderr");
+  assert.ok(fs.statSync(markerFile(root, MINE)).isFile(), "auto-active stays");
+  assert.ok(fs.statSync(forceFile(root, MINE)).isDirectory());
+});
