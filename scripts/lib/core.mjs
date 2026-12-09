@@ -338,10 +338,10 @@ export function spendRunnerDispatch(sid, context = null) {
   } catch {}
   return left >= 1;
 }
-// /auto's marker (ARCH-AUTO-06, ARCH-LAND-05): `{plan, at}` in the root
-// session dir, never live past a day. Runner grants (autoActive) need a
-// PENDING/IN_PROGRESS row or no rows yet; the force block (autoForceBlock)
-// also holds while PARKED/BLOCKED rows await Phase C, until every row lands.
+// /auto's marker (ARCH-AUTO-06, ARCH-LAND-05): `{plan, at}` in the root session dir,
+// never live past a day. Runner grants (autoActive) need a PENDING/IN_PROGRESS row or none yet;
+// the force block (autoForceBlock) also holds while PARKED/BLOCKED rows await Phase C, until every
+// row lands, and through Phase C: clearAutoMarker copies the marker to `auto-force` (autoActive ignores it).
 export const AUTO_MARKER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // FEATURE_MERGED is still open: the feature is not landed (ARCH-AUTO-08).
 const OPEN_STATUSES = new Set(["PENDING", "IN_PROGRESS", "FEATURE_MERGED"]);
@@ -364,9 +364,9 @@ export function writeAutoMarker(sid, plan, at = new Date().toISOString()) {
   } catch {}
   return file;
 }
-export function readAutoMarker(sid) {
+export function readAutoMarker(sid, file = autoMarkerFile(sid)) {
   try {
-    const marker = JSON.parse(fs.readFileSync(autoMarkerFile(sid), "utf8"));
+    const marker = JSON.parse(fs.readFileSync(file, "utf8"));
     return marker && typeof marker === "object" && Number.isFinite(Date.parse(marker.at)) ? marker : null;
   } catch { return null; } // absent, or a legacy timestamp-only marker
 }
@@ -394,8 +394,8 @@ function planStatuses(plan, context) {
   }
   return [...latest.values()];
 }
-function autoMarkerHolds(sid, context, now, holds) {
-  const marker = readAutoMarker(sid);
+function autoMarkerHolds(sid, context, now, holds, file = autoMarkerFile(sid)) {
+  const marker = readAutoMarker(sid, file);
   if (!marker || now - Date.parse(marker.at) > AUTO_MARKER_MAX_AGE_MS) return false;
   if (!marker.plan) return true;
   const statuses = planStatuses(marker.plan, context);
@@ -404,7 +404,7 @@ function autoMarkerHolds(sid, context, now, holds) {
 export const autoActive = (sid, context = null, now = Date.now()) =>
   autoMarkerHolds(sid, context, now, (status) => OPEN_STATUSES.has(status));
 export const autoForceBlock = (sid, context = null, now = Date.now()) =>
-  autoMarkerHolds(sid, context, now, (status) => !LANDED_STATUSES.has(status));
+  [autoMarkerFile(sid), autoForceFile(sid)].some((file) => autoMarkerHolds(sid, context, now, (status) => !LANDED_STATUSES.has(status), file));
 
 export const scrutineerGrantFile =(sid, context = null) => agentGrantFile("scrutineer", sid, context);
 export const grantScrutineer = (sid, context = null) => grantAgent("scrutineer", sid, context);
@@ -1324,7 +1324,21 @@ export function readLiveWorktreeBindings(input, context = null) {
   }).map((entry) => entry.binding);
 }
 
-// Ends one session's marker, only that file: true when one was removed (ARCH-AUTO-10).
+export const autoForceFile = (sid) => path.join(sessionDir(sid), "auto-force");
+// Ends one session's marker (ARCH-AUTO-10): true when one was ended, false only when none existed.
+// The marker's {plan, at} is kept in `auto-force` first, so the ARCH-LAND-31 force block
+// outlives the end until every row lands; any error other than ENOENT throws.
 export function clearAutoMarker(sid) {
-  try { fs.unlinkSync(autoMarkerFile(sid)); return true; } catch { return false; }
+  const file = autoMarkerFile(sid);
+  try { fs.accessSync(file); } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+  const marker = readAutoMarker(sid, file);
+  if (marker) fs.writeFileSync(autoForceFile(sid), JSON.stringify({ plan: marker.plan || null, at: marker.at }) + "\n");
+  try { fs.unlinkSync(file); } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+  return true;
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Ends the session's /auto marker when the run's unattended part ends (Phase C, ARCH-AUTO-10).
+// {ended:false} (exit 0) means no marker; any other error exits non-zero with its message.
 import { clearAutoMarker, isMain, readStdin, sidOf } from "./lib/core.mjs";
 
 if (isMain(import.meta.url)) {
