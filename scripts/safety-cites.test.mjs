@@ -40,7 +40,7 @@ const HOLDS = {
   "ARCH-SAFETY-16": { "scripts/lib/settings-merge.mjs": ["SANDBOX_BLOCK"] },
   "ARCH-SAFETY-18": { "scripts/worktree-sweep.mjs": ["mergedInto", "keep"] },
   "ARCH-SAFETY-19": { "scripts/pre-guard.mjs": ["gitTargets", "Git mutation blocked", "environment assignment prefix", "cannot read that writes"] },
-  "ARCH-SAFETY-20": { "scripts/lib/settings-merge.mjs": ["sandboxGaps"] },
+  "ARCH-SAFETY-20": { "scripts/lib/settings-merge.mjs": ["sandboxGaps", "settingsNotices"] },
   "ARCH-SAFETY-21": { "scripts/pre-guard.mjs": ["cannot read that writes", "commandHead"] },
 };
 

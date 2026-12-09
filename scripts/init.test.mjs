@@ -224,7 +224,9 @@ test("init update treats a FEATURE_MERGED tracker row as active", () => {
 // It shows the diff first, merges and never overwrites, and writes nothing until it is told to.
 const INIT = fileURLToPath(new URL("./init.mjs", import.meta.url));
 const settingsPath = (root) => path.join(root, ".claude", "settings.json");
-const initCli = (root, flag) => spawnSync(process.execPath, [INIT, flag], { cwd: root, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+// the user and managed scopes point at empty temp dirs: the previews read them (ARCH-SAFETY-20), never the machine's real files
+const noScopes = { CLAUDE_CONFIG_DIR: path.join(os.tmpdir(), "craftsman-no-user-scope"), CRAFTSMAN_MANAGED_SETTINGS_DIR: path.join(os.tmpdir(), "craftsman-no-managed-scope") };
+const initCli = (root, flag) => spawnSync(process.execPath, [INIT, flag], { cwd: root, encoding: "utf8", env: { ...process.env, ...noScopes, CLAUDE_PROJECT_DIR: root } });
 
 test("init --settings-diff shows the merge and writes nothing; declining leaves the file byte-identical", () => {
   const root = fixture();
@@ -566,4 +568,48 @@ test("init update scaffolds a tiny craftsman-loop rule only when absent and writ
   fs.writeFileSync(rule, "mine\n");
   applyInitPlan(buildUpdatePlan(root, { checkTools: false }));
   assert.equal(fs.readFileSync(rule, "utf8"), "mine\n");
+});
+
+// ARCH-SAFETY-20: the previews name a leftover rm ask and a misplaced sandbox key in each scope read; no mode changes either.
+test("init --settings-diff and --user-settings-diff list the notices; the files stay byte-for-byte and --settings-write leaves them be", () => {
+  const root = fixture();
+  const env = initEnv(root, { CRAFTSMAN_MANAGED_SETTINGS_DIR: path.join(root, "no-managed") });
+  const userText = JSON.stringify({ autoAllowBashIfSandboxed: true, permissions: { ask: ["Bash(rm -rf *)"] } }, null, 2) + "\n";
+  const projectText = JSON.stringify({ filesystem: { allowWrite: ["/tmp/x"] }, excludedCommands: ["docker *"], permissions: { ask: ["Bash(rm:*)", "Bash(sudo *)"] } }, null, 2) + "\n";
+  fs.mkdirSync(env.CLAUDE_CONFIG_DIR, { recursive: true });
+  fs.writeFileSync(userFile(env), userText);
+  fs.mkdirSync(path.join(root, ".claude"));
+  fs.writeFileSync(settingsPath(root), projectText);
+  const go = (flag) => spawnSync(process.execPath, [INIT, flag], { cwd: root, encoding: "utf8", env });
+  for (const flag of ["--settings-diff", "--user-settings-diff"]) {
+    const r = go(flag);
+    assert.equal(r.status, 0, r.stderr);
+    const notices = r.stdout.split("\n").filter((line) => line.includes(userFile(env)) || line.includes(settingsPath(root))).filter((line) => /delete|top level/.test(line));
+    assert.equal(notices.length, 5, `${flag}: ${r.stdout}`);
+    assert.ok(notices.some((line) => line.includes(userFile(env)) && line.includes("Bash(rm -rf *)")));
+    assert.ok(notices.some((line) => line.includes(userFile(env)) && line.includes("autoAllowBashIfSandboxed")));
+    assert.ok(notices.some((line) => line.includes(settingsPath(root)) && line.includes("Bash(rm:*)")));
+    assert.ok(notices.some((line) => line.includes(settingsPath(root)) && line.includes("filesystem")));
+    assert.ok(notices.some((line) => line.includes(settingsPath(root)) && line.includes("excludedCommands")));
+    assert.match(r.stdout, /\n\n[^\n]*delete/, `${flag}: a blank line separates the notices from the diff`);
+    assert.equal(fs.readFileSync(userFile(env), "utf8"), userText, `${flag} wrote the user file`);
+    assert.equal(fs.readFileSync(settingsPath(root), "utf8"), projectText, `${flag} wrote the project file`);
+  }
+  assert.equal(go("--settings-write").status, 0);
+  const after = JSON.parse(fs.readFileSync(settingsPath(root), "utf8"));
+  assert.deepEqual(after.filesystem, { allowWrite: ["/tmp/x"] });
+  assert.deepEqual(after.excludedCommands, ["docker *"]);
+  assert.ok(after.permissions.ask.includes("Bash(rm:*)"));
+  assert.equal(after.sandbox.filesystem, undefined, "no sandbox.filesystem.allowWrite entry is offered");
+  assert.equal(fs.readFileSync(userFile(env), "utf8"), userText, "--settings-write leaves the user file alone");
+  assert.doesNotMatch(go("--settings-write").stdout, /delete|top level/, "the write output is what it was: no notices");
+});
+
+test("init --settings-diff with no rm ask and no misplaced key prints no notice and no trailing blank line", () => {
+  const root = fixture();
+  const env = initEnv(root, { CRAFTSMAN_MANAGED_SETTINGS_DIR: path.join(root, "no-managed") });
+  const r = spawnSync(process.execPath, [INIT, "--settings-diff"], { cwd: root, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /delete|top level/);
+  assert.doesNotMatch(r.stdout, /\n\n$/);
 });
