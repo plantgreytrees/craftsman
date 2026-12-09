@@ -105,6 +105,8 @@ function worktreeProblem(entry) {
   return null;
 }
 
+const FRESH_PROBLEM = "it has no commit of its own yet: it is a unit about to start, not one that landed";
+
 // Why deleting this branch would lose commits, or null (also null for a branch that does not exist: git refuses that itself).
 function branchProblem(dir, common, name) {
   try { execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `refs/heads/${name}`], { stdio: "ignore" }); }
@@ -112,13 +114,14 @@ function branchProblem(dir, common, name) {
   try {
     const { merged_into, fresh } = branchEvidence(repoRoot(common), name);
     if (!merged_into) return "it is not merged into a remote-tracking base branch, so its commits would be lost";
-    if (fresh) return "it has no commit of its own yet: it is a unit about to start, not one that landed";
+    if (fresh) return FRESH_PROBLEM;
     return null;
   } catch { return "its state cannot be read"; }
 }
 
 const sweepFix = (target) => `merged work: ${SWEEP} with {"action":"sweep","paths":[${JSON.stringify(target)}]}; a parked unit: ${CLEANUP} with {"action":"cleanup"} (it commits wip first); work being abandoned: ask the user to run it`;
-const branchFix = (name) => `merge or land the branch first; a parked unit: ${CLEANUP} with {"action":"cleanup"}; to abandon ${JSON.stringify(name)} unmerged, ask the user to run it`;
+// A branch at the base tip loses nothing, and git's own `-d` allows it; any other branch is landed or parked first.
+const branchFix = (name, problem) => `${problem === FRESH_PROBLEM ? `it holds nothing to lose, so git allows ${JSON.stringify(`git branch -d ${name}`)}` : "merge or land the branch first"}; a parked unit: ${CLEANUP} with {"action":"cleanup"}; to abandon ${JSON.stringify(name)} unmerged, ask the user to run it`;
 const READ_FIX = `${SWEEP} with {"action":"list"} shows each worktree and why it is kept; delete a worktree with a literal path, or ask the user to run it`;
 
 // Words of one simple command after its assignments, wrappers and their flags: the program and its arguments.
@@ -148,7 +151,11 @@ function gitCommand(args, cwd) {
   let i = 0;
   while (i < args.length && args[i].startsWith("-")) {
     const word = args[i];
-    if (word === "-C") { dir = dir === null || args[i + 1] === undefined ? null : path.resolve(dir, args[i + 1]); i += 2; }
+    if (word === "-C") {
+      const given = args[i + 1];
+      dir = dir === null || given === undefined || given === UNEXPANDED || UNREADABLE_WORD.test(given) ? null : path.resolve(dir, given);
+      i += 2;
+    }
     else if (/^-c$|^--(?:git-dir|work-tree|namespace|attr-source|config-env)$/.test(word)) i += 2;
     else i++;
   }
@@ -230,10 +237,11 @@ function judgeRm(args, wrappers, state, root) {
 
 function judgeGit(args, state, root) {
   const { dir, sub, rest } = gitCommand(args, state.cwd);
-  if (dir === null) return null;
   if (sub === "worktree" && rest[0] === "remove") {
     const options = rest.slice(1).filter((w) => w.startsWith("-"));
     if (!options.some((w) => long(w, "--force") || (!w.startsWith("--") && short(w, "f")))) return null;
+    // An unknown git directory (`cd "$P"`, `-C "$P"`): the repository is the root's, and the names-a-worktree-directory fallback decides.
+    if (dir === null) { state.unreadable = true; state.dirs.add(root); return null; }
     const common = commonDirOf(dir);
     if (!common) return null;
     state.dirs.add(dir);
@@ -253,13 +261,15 @@ function judgeGit(args, state, root) {
     const remote = options.some((w) => long(w, "--remotes") || short(letters(w), "r"));
     const del = options.some((w) => long(w, "--delete") || short(letters(w), "dD"));
     const force = options.some((w) => long(w, "--force") || short(letters(w), "Df"));
-    const common = commonDirOf(dir);
+    // Branches are repository-wide, so an unknown git directory is judged against the root.
+    const where = dir ?? root;
+    const common = commonDirOf(where);
     if (!del || !force || remote || !common) return null;
-    state.dirs.add(dir);
+    state.dirs.add(where);
     for (const name of rest.filter((w) => !w.startsWith("-"))) {
       if (name === UNEXPANDED || UNREADABLE_WORD.test(name)) { state.unreadable = true; continue; }
-      const problem = branchProblem(dir, common, name);
-      if (problem) return { what: "git branch -D", reason: `the branch would be lost: ${problem}`, fix: branchFix(name) };
+      const problem = branchProblem(where, common, name);
+      if (problem) return { what: "git branch -D", reason: `the branch would be lost: ${problem}`, fix: branchFix(name, problem) };
     }
   }
   return null;

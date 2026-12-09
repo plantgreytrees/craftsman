@@ -472,6 +472,14 @@ test("settingsNotices: Bash(rm -r *), Bash(rm:*) and a padded entry are rm asks;
   } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
 });
 
+test("settingsNotices: Bash(rmdir *) is no rm ask, while the rm entries beside it still are", () => {
+  const s = scopes();
+  try {
+    s.put(userFile(s), { permissions: { ask: ["Bash(rmdir *)", "Bash(rmdir:*)", "Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"] } });
+    assert.deepEqual(noticesOf(s).map((n) => n.detail.match(/Bash\(rm[^)]*\)/)?.[0]), ["Bash(rm -rf *)", "Bash(rm -r *)", "Bash(rm:*)"]);
+  } finally { fs.rmSync(s.base, { recursive: true, force: true }); }
+});
+
 test("settingsNotices: each of autoAllowBashIfSandboxed, filesystem and excludedCommands at the top level is a misplaced-sandbox-key notice", () => {
   const s = scopes();
   try {

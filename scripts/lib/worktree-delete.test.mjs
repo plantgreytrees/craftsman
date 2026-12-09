@@ -282,3 +282,35 @@ test("worktree-delete: an rm that is not about a worktree costs no git call even
     assert.equal(ran, "", "git ran");
   } finally { cleanup(root); }
 });
+
+test("worktree-delete: a forced delete whose git directory is a variable is judged against the root (ARCH-SAFETY-18)", () => {
+  const root = fixture();
+  try {
+    const wt = addWorktree(root, "u", { merged: false });
+    fs.writeFileSync(path.join(wt, "scratch.txt"), "x\n");
+    addWorktree(root, "merged");
+    git(root, ["worktree", "remove", path.join(root, ".worktrees", "merged")]);
+    addWorktree(root, "unmerged", { merged: false });
+    git(root, ["worktree", "remove", path.join(root, ".worktrees", "unmerged")]);
+
+    assert.ok(refused(root, 'cd "$P" && git worktree remove --force .worktrees/u'), "cd to a variable, a worktree folder named");
+    assert.ok(refused(root, 'git -C "$P" worktree remove --force .worktrees/u'), "-C a variable, a worktree folder named");
+    assert.match(refused(root, 'cd "$P" && git branch -D wt-unmerged').reason, /not merged/);
+    assert.match(refused(root, 'git -C "$P" branch -D wt-unmerged').reason, /not merged/);
+    assert.equal(verdict(root, 'cd "$P" && git branch -D wt-merged'), null, "a merged branch with a commit of its own is judged against the root");
+    assert.equal(verdict(root, 'git -C "$P" branch -D wt-merged'), null);
+    assert.equal(verdict(root, 'cd "$P" && git worktree remove --force other/dir'), null, "no worktree folder named: a stated limit");
+    assert.equal(verdict(root, 'git -C "$P" worktree remove --force other/dir'), null);
+  } finally { cleanup(root); }
+});
+
+test("worktree-delete: a branch with no commit of its own is told to use git branch -d", () => {
+  const root = fixture();
+  try {
+    git(root, ["branch", "fresh"]);
+    const v = refused(root, "git branch -D fresh");
+    assert.match(v.reason, /no commit of its own/);
+    assert.match(v.fix, /git branch -d fresh/);
+    assert.doesNotMatch(v.fix, /merge or land the branch first/);
+  } finally { cleanup(root); }
+});
