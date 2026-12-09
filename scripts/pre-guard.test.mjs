@@ -3204,3 +3204,34 @@ test("pre-guard: approval.mjs and repo-exec.mjs are allowed from a linked worktr
     assert.equal(w.status, 2, w.stderr);
   } finally { fs.rmSync(main, { recursive: true, force: true }); }
 });
+
+// ARCH-SAFETY-21: the selfguard event of a command the guard cannot read carries the parser's reason, which condition made it a
+// write and the command head, and never an argument of the command.
+test("pre-guard: the cannot-read refusal logs reason, wrote and head, and no argument text (ARCH-SAFETY-21)", () => {
+  const MARK = "zq7marker";
+  const rows = [
+    { wrote: "redirect", command: `(echo ${MARK} > .craftsman/off)` },
+    { wrote: "writer-word", command: `(touch ${MARK}/x .craftsman/off)` },
+    { wrote: "removal-word", command: `(cd ${MARK}; $ED sed s/a/b/ .craftsman/off)` },
+    // The parser's own reason embeds the argument for these (a target it cannot resolve, a pathspec): the event must not.
+    { wrote: "writer-word", command: `touch $${MARK}/x .craftsman/off` },
+    { wrote: "redirect", command: `tee .craftsman/off > $${MARK}/x` },
+    { wrote: "writer-word", command: `git mv ':(top)${MARK}' .craftsman/off` },  ];
+  for (const row of rows) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "craftsman-selfguard-"));
+    try {
+      const r = run(GUARD, dir, { session_id: "sg-" + row.wrote, tool_name: "Bash", tool_input: { command: row.command } });
+      assert.equal(r.status, 2, `refused: ${row.command}`);
+      assert.match(r.stderr, /a command the guard cannot read that writes and names craftsman state is blocked: /);
+      const file = path.join(dir, ".craftsman", "events.jsonl");
+      const events = fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.ev === "selfguard");
+      assert.equal(events.length, 1, `one selfguard event for ${row.command}`);
+      const [ev] = events;
+      assert.equal(ev.wrote, row.wrote);
+      assert.equal(typeof ev.reason, "string");
+      assert.ok(ev.reason.startsWith("("), "the reason is the parser's own '(' hit");
+      assert.match(ev.head, /^[\w.+-]{1,40}$|^\?$/, "head is a bare command word or ?");
+      assert.ok(!JSON.stringify(ev).includes(MARK), `no argument text in the event: ${JSON.stringify(ev)}`);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});

@@ -1895,8 +1895,8 @@ function safetyKeysChanged(current, next, relPath) {
   try { before = JSON.parse(current); } catch { /* an unreadable current file counts as empty */ }
   return JSON.stringify(safetyProjection(relPath, before)) !== JSON.stringify(safetyProjection(relPath, after));
 }
-function denySelfDisable(what, advice) {
-  logEvent({ ms: Date.now() - T0, ev: "selfguard", sid: sidOf(input), what, result: "blocked" });
+function denySelfDisable(what, advice, extra) {
+  logEvent({ ms: Date.now() - T0, ev: "selfguard", sid: sidOf(input), what, result: "blocked", ...extra });
   process.stderr.write(
     `craftsman: ${what} is blocked: ` +
     (advice || `craftsman's own guards cannot be switched off or rewritten by a tool call. ` +
@@ -1919,8 +1919,11 @@ if (tool === "Bash" && command) {
   const concrete = allHits.filter((h) => !h.startsWith("(")).map((h) => h.replace(/^redirect:/, ""));
   // A "(...)" hit means the parser gave up on part of the command (a subshell, a construct it cannot read): what it
   // writes is unknown. Fail closed when such a command can write and also names craftsman state.
-  if (allHits.some((h) => h.startsWith("(")) && (command.includes(">") || WRITE_TEXT.test(command.replace(/['"\\]/g, "")) || WRITE_ANY_TEXT.test(command.replace(/['"\\]/g, ""))) && namesProtected(command)) {
-    denySelfDisable("a command the guard cannot read that writes and names craftsman state");
+  const bare = command.replace(/['"\\]/g, ""), unreadable = allHits.find((h) => h.startsWith("("));
+  // ARCH-SAFETY-21: the event holds the parser's reason, the first condition that made it a write, and the command head; never the command text.
+  const wrote = command.includes(">") ? "redirect" : WRITE_TEXT.test(bare) ? "writer-word" : WRITE_ANY_TEXT.test(bare) ? "removal-word" : "";
+  if (unreadable && wrote && namesProtected(command)) {
+    denySelfDisable("a command the guard cannot read that writes and names craftsman state", undefined, { reason: unreadableReason(unreadable), wrote, head: commandHead(command) });
   }
   if (never && verb) denySelfDisable("a command that writes a craftsman grant, marker or off flag");
   for (const hit of concrete) {
@@ -2306,4 +2309,31 @@ function blankInertHeredocs(text, nodeLive) {
   for (const [start, end] of bodies) { live += text.slice(from, start); from = end; }
   live += text.slice(from);
   return REACHES_SHELL.test(live) ? text : live;
+}
+
+// ARCH-SAFETY-21: like commandHead, the parser's "(" hit is cut to a fixed phrase so no argument of the command reaches the selfguard event. Many hits embed the
+// argument they could not read (a target, a pathspec, a find pattern, a word the command used), so only a phrase listed here is logged as the
+// parser wrote it; every other hit falls to the generic phrase of its kind.
+function unreadableReason(hit) {
+  // Declared inside the function: this file ends after process.exit(0) has run, so a top-level const down here is never initialised.
+  const ARG_FREE_WHY = new Set([
+    "an unclosed quote", "an unclosed substitution", "a current-shell substitution", "a redirect without a target", "a case terminator", "a |& pipe",
+    "a subshell, group or function definition", "process substitution", "a git environment variable that changes pathspec matching or the work tree",
+    "git pathspecs read from a file", "a globbed command word that may spell git", "a shell running a script or input the parser cannot see",
+    "a shell -c without a command", "a command name the parser cannot resolve", "a wrapped command the parser cannot resolve",
+    "env -S splits a string into a command", "nesting too deep", "find in a directory the parser cannot resolve",
+  ]);
+  const ARG_FREE_HIT = [
+    [/^\(missing target path\)$/, "(missing target path)"],
+    [/^\(git pathspec the parser cannot read: /, "(git pathspec the parser cannot read)"],
+    [/^\(git pathspec too broad to scan: /, "(git pathspec too broad to scan)"],
+    [/ target relative to a find -execdir directory under a root above a guarded path: /, "(a target relative to a find -execdir directory under a root above a guarded path)"],
+    [/ target above a find -execdir directory: /, "(a target above a find -execdir directory)"],
+    [/ target the parser cannot resolve: /, "(a target the parser cannot resolve)"],
+    [/ in a directory the parser cannot resolve\)$/, "(a write in a directory the parser cannot resolve)"],
+  ];
+  const why = /^\(command the parser cannot prove safe: ([^]*)\)$/.exec(hit);
+  if (why) return ARG_FREE_WHY.has(why[1]) ? hit : "(command the parser cannot prove safe)";
+  for (const [pattern, phrase] of ARG_FREE_HIT) if (pattern.test(hit)) return phrase;
+  return "(a construct the parser cannot read)";
 }
