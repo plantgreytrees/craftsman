@@ -196,3 +196,43 @@ test("when auto-force cannot be written, auto-end exits non-zero and auto-active
   assert.ok(fs.statSync(markerFile(root, MINE)).isFile(), "auto-active stays");
   assert.ok(fs.statSync(forceFile(root, MINE)).isDirectory());
 });
+
+// ARCH-STATE-02: the marker's path comes from session id + project id, never cwd, so auto-end finds it from any cwd.
+function git(root, ...args) {
+  const done = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: root, encoding: "utf8" });
+  assert.equal(done.status, 0, done.stderr);
+}
+const endIn = (root, cwd, body) => spawnSync(process.execPath, [AUTO_END], { cwd, env: childEnv(root), input: JSON.stringify(body), encoding: "utf8" });
+
+function crossCwd(label, makeCwd) {
+  test(`auto-end run from ${label} with CLAUDE_PROJECT_DIR = root ends the root's marker and leaves auto-force under the root`, () => {
+    const root = fixture();
+    seedRow(root, "PARKED");
+    mark(root, [MINE, THEIRS]);
+    const cwd = makeCwd(root);
+    assert.notEqual(fs.realpathSync(cwd), fs.realpathSync(root), "the cwd is not the root");
+    assert.equal(fs.existsSync(path.join(cwd, ".craftsman")), false, "no session state under the cwd");
+    const done = endIn(root, cwd, { session_id: MINE });
+    assert.equal(done.status, 0, done.stderr);
+    assert.deepEqual(JSON.parse(done.stdout), { ended: true });
+    assert.equal(fs.existsSync(markerFile(root, MINE)), false, "the root's marker is gone");
+    assert.ok(fs.existsSync(forceFile(root, MINE)), "auto-force sits under the root");
+    assert.ok(fs.existsSync(markerFile(root, THEIRS)), "another session's marker stays");
+    assert.equal(fs.existsSync(path.join(cwd, ".craftsman")), false, "nothing written under the cwd");
+  });
+}
+
+crossCwd("a subdirectory", (root) => {
+  const sub = path.join(root, "packages", "deep");
+  fs.mkdirSync(sub, { recursive: true });
+  return sub;
+});
+
+crossCwd("a linked worktree of the fixture", (root) => {
+  git(root, "commit", "--allow-empty", "-q", "-m", "base");
+  const parent = fs.realpathSync(fs.mkdtempSync(path.join(path.dirname(root), "craftsman-auto-end-wt-")));
+  fixtures.push(parent);
+  const wt = path.join(parent, "wt");
+  git(root, "worktree", "add", "-q", "-b", "feat/x", wt);
+  return wt;
+});
