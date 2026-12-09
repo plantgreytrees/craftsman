@@ -3,8 +3,8 @@ area: landing
 governs: ["scripts/repo-exec.mjs", "scripts/lib/network.mjs", "scripts/lib/land.mjs", "scripts/workspace-init.mjs", "scripts/plan-graph.mjs", "scripts/lib/plan-submodules.mjs", "commands/merge.md", "commands/workspace-init.md", "scripts/worktree-sweep.mjs", "scripts/lib/gate-command.mjs"]
 human: docs/architecture/landing.md
 source: docs/ideas/autonomous-e2e-loop.md
-verified_at: 733c68d70a745d55060e8f3cdf9005cecdff405e
-updated: 2026-12-05
+verified_at: 4cf7cce459975096d59ddca020ae8d5f15124435
+updated: 2026-12-09
 ---
 # ARCH landing — enforced rules
 
