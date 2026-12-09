@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: scrutinise-run-outcome-clarity
 classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
-tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test, TRACKER#r4-marker-end-keeps-force-block, TRACKER#followup-auto-end-gate, TRACKER#followup-auto-end-cross-cwd]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -60,6 +60,19 @@ units:
       write: [scripts/lib/core.mjs, scripts/auto-end.mjs, scripts/auto-end.test.mjs, commands/auto.md, scripts/auto-command.test.mjs]
     arch: [ARCH-AUTO-10, ARCH-AUTO-12, ARCH-TRACKER-17, ARCH-STATE-02, ARCH-SLIM-08]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 4
+    scope_id: r4-marker-end-keeps-force-block
+    project: .
+    depends_on: [r3-origin-marker-lifetime]
+    module: Phase C's marker end keeps the force block; the next pass re-enters through /craftsman:auto
+    language: javascript
+    security: high
+    scope:
+      read: [scripts/auto-command.test.mjs, scripts/tracker-outcome.test.mjs]   # core.mjs: read 335-410 and 1320-1335 only; pre-guard.mjs: read 1520-1535 only; orchestrate-scope-guard.mjs: read 140-160 only
+      docs: [docs/architecture/auto.rules.md, docs/architecture/state.rules.md, docs/architecture/safety.rules.md, docs/architecture/landing.rules.md, docs/architecture/slim.rules.md]
+      write: [scripts/lib/core.mjs, scripts/auto-end.mjs, scripts/auto-end.test.mjs, commands/auto.md, scripts/auto-command.test.mjs, scripts/pre-guard.mjs]
+    arch: [ARCH-AUTO-10, ARCH-AUTO-12, ARCH-LAND-31, ARCH-SAFETY-17, ARCH-STATE-02, ARCH-SLIM-08]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
 ---
 
 # Plan: an autonomous run cannot re-tag a row's origin
@@ -75,8 +88,20 @@ units:
 | 1 | 2026-12-05 | 0 | 1 | 3 | isolated — all 8 follow-up criteria MET |
 | 2 | 2026-12-05 | 0 | 1 | 2 | isolated — r1's 3 criteria MET; its guard trusts a flag the runner does not send |
 | 3 | 2026-12-05 | 0 | 1 | 3 | isolated — r2's 3 criteria MET (RED reproduced); refusal outlives the run → owner decision pending |
+| 4 | 2026-12-09 | 0 | 2 | 4 | isolated — r3's 3 criteria MET; marker end also lifted the force block, and a looped pass has no marker |
 
-## Round 3 findings (latest; verified at file:line by root)
+## Round 4 findings (latest; verified at file:line by root)
+
+Range `9a307b3..ff197ff`. Floor at `ff197ff`: 2140/2140 tests, lint PASS, size policy PASS, ledger hash unchanged across the run.
+
+- **R4-W1 [Warning][Correctness]** `commands/auto.md:35`: "Repeat B–C" loops straight back to Phase B, but only `/craftsman:auto` writes the marker again (`orchestrate-scope-guard.mjs:153`; `:156` needs a live marker). That pass runs without the force block, runner grants or refusals. Fixed by `r4-marker-end-keeps-force-block` (4.4).
+- **R4-W2 [Warning][Cross-unit]** `scripts/lib/core.mjs:341-344`, `scripts/pre-guard.mjs:1524-1530`: `autoForceBlock` reads the marker r3 removes, so the ARCH-LAND-31 force block ends at Phase C, where landing parks get resolved. The comments say otherwise. Fixed by r4 (4.1): the force block keeps its old lifetime through `auto-force`.
+- **R4-S1 [Suggestion]** `core.mjs:1329`: `clearAutoMarker` swallows every error. Folded into r4 (4.1, 4.2).
+- **R4-S2 [Suggestion][Security]** `auto-end.mjs`: nothing restricts who runs it, or when. → PENDING follow-up `followup-auto-end-gate` (SELF_NEVER entry plus a pre-guard refusal from a subagent or a live unit binding), flagged, not driven.
+- **R4-S3 [Suggestion][Architecture]** `docs/architecture/auto.rules.md:20`: ARCH-AUTO-10 does not record the Phase C end. Owned by `/sync-docs` → `/architect --update`.
+- **R4-S4 [Suggestion][Test-coverage]** `auto-end.test.mjs`: no ARCH-STATE-02 cross-cwd round trip. → PENDING follow-up `followup-auto-end-cross-cwd`, flagged, not driven.
+
+## Round 3 findings (verified at file:line by root)
 
 Range `95a836d..825c8fd`. Floor at `825c8fd`: 2135/2135 tests, lint PASS, size policy PASS, ledger hash unchanged across the run.
 
@@ -89,7 +114,7 @@ Range `95a836d..825c8fd`. Floor at `825c8fd`: 2135/2135 tests, lint PASS, size p
 - **R3-S2 [Suggestion][Architecture]** `docs/architecture/tracker.rules.md:14,27`: no rule records the `origin` refusals (R2-S1, still open). Owned by `/sync-docs` → `/architect --update`.
 - **R3-S3 [Suggestion][Test-coverage]** `scripts/tracker-outcome.test.mjs:15`: the wrapper always injects a `session_id`, so only the child-process cases cover the bare-id branch. The non-boolean `autonomous` refusal relies on check order. Fix: an explicit `typeof autonomous` check up front, or a comment.
 
-## Round 2 findings (latest; verified at file:line by root)
+## Round 2 findings (verified at file:line by root)
 
 Range `95a836d^1..95a836d`. Floor at `95a836d`: 2126/2126 tests, lint PASS, size policy PASS, ledger hash unchanged across the run.
 
@@ -181,6 +206,33 @@ Owner decision 2026-12-09 (R3-W1, option a): the `/auto` marker ends with the ru
   - ending with no marker reports `ended: false`.
   → accept: red before 3.1/3.2, green after.
 - [ ] 3.4 `commands/auto.md` Phase C: the first step, before the round is built, ends the marker with `printf '%s' '{"session_id":"<id>"}' | node "${CLAUDE_PLUGIN_ROOT}/scripts/auto-end.mjs"` (ARCH-AUTO-10: the marker lasts while the run is active). `scripts/auto-command.test.mjs` asserts that Phase C names `auto-end.mjs` before the AskUserQuestion round.
+  → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
+
+### Step 4 — r4-marker-end-keeps-force-block (javascript, high)
+Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
+Depends on: r3-origin-marker-lifetime
+
+Round-4 W1 and W2 (verified by root). Ending the marker at Phase C (owner decision 2026-12-09) must end only what the decision covers: the origin refusal, runner grants and purge refusal. The ARCH-LAND-31 force block keeps its old lifetime, until every row lands. A next pass must re-enter through `/craftsman:auto`, which writes the marker again.
+
+- [ ] 4.1 `scripts/lib/core.mjs`:
+  - `clearAutoMarker(sid)` reads the live marker first and writes its `{plan, at}` to a sibling `auto-force` file in the same session dir before it unlinks `auto-active`. It returns `true` when it ended one, and `false` only on ENOENT (no marker). Any other error throws.
+  - `autoForceBlock(sid)` holds when `auto-active` holds by today's predicate, or when `auto-force` does by the same predicate (≤ 24 h, a family row not yet MERGED or COMPLETE).
+  - `autoActive` ignores `auto-force`.
+  - `writeAutoMarker` (a new `/auto` pass) leaves `auto-force` alone; both markers expire by the same rule.
+  - Reword the lifetime comments at `core.mjs:341-344` and `pre-guard.mjs:1524-1526` to say the force block lasts through Phase C via `auto-force`.
+  → accept: 4.3 green.
+- [ ] 4.2 `scripts/auto-end.mjs`: an error other than "no marker" exits non-zero with its message. `{ended:false}` (exit 0) still means no marker.
+  → accept: 4.3 green.
+- [ ] 4.3 `scripts/auto-end.test.mjs`, fixture-only child processes:
+  - after the end with a PARKED family row, `autoForceBlock(S)` is true and `autoActive(S)` is false;
+  - once every family row is MERGED or COMPLETE, `autoForceBlock(S)` is false;
+  - a directory at the `auto-active` path makes auto-end exit non-zero, and nothing else changes;
+  - r3's four cases are unchanged and green.
+  → accept: red before 4.1/4.2 (the force block is false after the end), green after.
+- [ ] 4.4 `commands/auto.md`:
+  - Finish: replace "Repeat B–C until the outcome is delivered" with: every next pass starts with `/craftsman:auto <slug>`, which writes the marker again, never straight at Phase B.
+  - Phase C: `ended:false` while `tracker.mjs` still refuses `origin` means stop and report.
+  - `scripts/auto-command.test.mjs` asserts both.
   → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
 
 ## Follow-up (PENDING, flagged, not driven)
