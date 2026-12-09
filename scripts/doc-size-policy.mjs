@@ -202,7 +202,7 @@ export function raisedCaps(base, current) {
 // rise is at most `bytes`, and the `lower` file, one an invocation loads, had its cap fall by at least `bytes`
 // against the merge-base. Each entry cites the owner-approved rule and the date it was decided.
 export const CAP_TRADES = [
-  // guard-redesign: the ARCH-SAFETY-17 severity bullet, paid by trimming the /scrutinise command that dispatches the scrutineer.
+  // guard-redesign: the ARCH-SAFETY-19 severity bullet, paid by trimming the /scrutinise command that dispatches the scrutineer.
   { raise: "agents/scrutineer.md", lower: "commands/scrutinise.md", bytes: 110, rule: "ARCH-SLIM-16", decided: "2026-11-03" },
 ];
 
