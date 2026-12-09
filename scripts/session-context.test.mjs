@@ -66,6 +66,11 @@ test("session-context: SessionStart removes merged, clean leftover worktrees and
     const clean = path.join(dir, ".worktrees", "clean");
     const dirty = path.join(dir, ".worktrees", "dirty");
     git(dir, "worktree", "add", "-q", "-b", "feat/clean", clean);
+    // a commit pushed to origin/main as a fast-forward: a branch with no commit of its own yet is kept (freshBranch)
+    fs.writeFileSync(path.join(clean, "clean.txt"), "clean\n");
+    git(clean, "add", ".");
+    git(clean, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "-m", "work");
+    git(clean, "push", "-q", "origin", "HEAD:main");
     git(dir, "worktree", "add", "-q", "-b", "feat/dirty", dirty);
     fs.writeFileSync(path.join(dirty, "wip.txt"), "wip\n");
 

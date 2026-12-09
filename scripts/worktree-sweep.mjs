@@ -11,7 +11,9 @@
 // session:
 //
 //   removable = on a named branch (never feature/*, which is long-lived), fully merged into a REMOTE-TRACKING
-//               base ref (a local main nobody pushed proves nothing), no uncommitted/untracked changes, no
+//               base ref (a local main nobody pushed proves nothing), not a branch that has had no commit yet
+//               and is younger than worktrees.freshBranchDays (a new branch sits at the base tip, so it
+//               always looks merged), no uncommitted/untracked changes, no
 //               ignored files beyond disposable build dirs (a `.env` or local db is someone's data), not under
 //               .claude/worktrees (Claude Code's own) unless worktrees.sweepClaudeWorktrees, not the caller's
 //               own cwd, and either unlocked or locked by a process that no longer exists.
@@ -96,13 +98,20 @@ function inside(child, parent) {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
+const FRESH_BRANCH_DAYS = 7;
+
 // Every non-primary worktree of the repository at `root`, classified.
 // An unreadable config keeps more, never less: nothing disposable, Claude Code's worktrees kept.
 function sweepConfig(root) {
   try {
     const worktrees = loadConfig({ root }).worktrees || {};
-    return { disposable: Array.isArray(worktrees.disposable) ? worktrees.disposable : [], sweepClaudeWorktrees: worktrees.sweepClaudeWorktrees === true };
-  } catch { return { disposable: [], sweepClaudeWorktrees: false }; }
+    const days = worktrees.freshBranchDays;
+    return {
+      disposable: Array.isArray(worktrees.disposable) ? worktrees.disposable : [],
+      sweepClaudeWorktrees: worktrees.sweepClaudeWorktrees === true,
+      freshBranchDays: typeof days === "number" && Number.isFinite(days) && days >= 0 ? days : FRESH_BRANCH_DAYS,
+    };
+  } catch { return { disposable: [], sweepClaudeWorktrees: false, freshBranchDays: FRESH_BRANCH_DAYS }; }
 }
 
 // Ignored paths in a worktree that are not on the disposable list: local data a sweep must not destroy.
@@ -135,6 +144,7 @@ export function listWorktrees(root, { cwd = process.cwd() } = {}) {
     else if (entry.branch.startsWith("feature/")) keep = "feature branch"; // long-lived (ARCH-LAND-09)
     else if (isClaudeWorktree && !config.sweepClaudeWorktrees) keep = "Claude Code's own worktree (worktrees.sweepClaudeWorktrees is off)";
     else if (!merged_into) keep = "not merged into the base branch";
+    else if (config.freshBranchDays > 0 && freshBranch(root, entry.branch, config.freshBranchDays)) keep = "no commits of its own yet";
     else if (dirty === null) keep = "status unreadable";
     else if (dirty > 0) keep = `${dirty} uncommitted change(s)`;
     else if (ignored === null || ignored.length) {
@@ -202,6 +212,25 @@ export function sweep(root, { paths = [], all_merged = false, cwd = process.cwd(
   }
   gitOr(root, ["worktree", "prune"]);
   return { removed, skipped };
+}
+
+// A branch that no commit, merge, rebase, cherry-pick or pull ever moved, younger than `days` days: it sits at the
+// base tip, so mergedInto() calls it merged, but it is a unit about to start, not one that landed. Read from the
+// branch's own reflog (every entry a `branch:` creation or rename, or a `reset:`); an empty or unreadable reflog
+// (expired, or core.logAllRefUpdates off) is not fresh, so the sweep behaves as it did without this check.
+export function freshBranch(root, branch, days, now = Date.now()) {
+  const out = gitOr(root, ["reflog", "show", "--date=unix", "--format=%gd%x09%gs", `refs/heads/${branch}`]);
+  const entries = out.split("\n").filter(Boolean);
+  if (!entries.length) return false;
+  let oldest = Infinity;
+  for (const line of entries) {
+    const [selector, subject = ""] = line.split("\t");
+    if (!/^(branch|reset):/.test(subject)) return false;
+    const seconds = Number(/@\{(\d+)\}$/.exec(selector || "")?.[1]);
+    if (!Number.isFinite(seconds)) return false;
+    oldest = Math.min(oldest, seconds);
+  }
+  return now - oldest * 1000 < days * 86400000;
 }
 
 if (isMain(import.meta.url)) {

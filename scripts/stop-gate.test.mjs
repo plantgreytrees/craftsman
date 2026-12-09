@@ -178,11 +178,25 @@ test("stop-gate: a binding to an existing, unmerged worktree still blocks and ke
 // another session (or a human) created must pass through untouched even when
 // its branch is fully merged — the session that owns it is the only one that
 // can safely remove it.
-function addMergedWorktree(dir, slug) {
+// Merged means one commit pushed to origin/main as a fast-forward (when the fixture has a remote): a branch that only
+// sits at the base tip with no commit of its own is a unit about to start, which the sweep keeps (`fresh: true`).
+function addMergedWorktree(dir, slug, { fresh = false } = {}) {
   const worktree = path.join(dir, ".worktrees", slug);
   const branch = `feat/${slug}`;
-  const r = spawnSync("git", ["worktree", "add", "-q", "-b", branch, worktree], { cwd: dir, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`git worktree add failed: ${r.stderr}`);
+  const run = (cwd, ...args) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  run(dir, "worktree", "add", "-q", "-b", branch, worktree);
+  if (fresh) return { worktree, branch };
+  fs.writeFileSync(path.join(worktree, `${slug}.txt`), `${slug}\n`);
+  run(worktree, "add", ".");
+  run(worktree, "-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "-m", `work ${slug}`);
+  if (run(dir, "remote")) {
+    run(worktree, "-c", "user.email=t@e", "-c", "user.name=t", "rebase", "-q", "origin/main");
+    run(worktree, "push", "-q", "origin", "HEAD:main");
+  }
   return { worktree, branch };
 }
 
@@ -198,6 +212,20 @@ test("stop-gate: a merged, clean worktree another session left is removed automa
     assert.doesNotMatch(result.stdout, /"decision":"block"/);
     assert.equal(fs.existsSync(theirs.worktree), false, "merged clean worktree must be removed");
     assert.equal(spawnSync("git", ["rev-parse", "--verify", "--quiet", theirs.branch], { cwd: dir }).status, 1, "merged branch must be deleted");
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test("stop-gate: a fresh worktree another session just made (no commit yet) survives a Stop with nothing in flight, and Stop does not block on it", async () => {
+  const dir = makeFixture({ security: { enabled: false }, stopGate: { requireAcceptanceCriteria: false } });
+  pushBase(dir);
+  try {
+    const theirs = addMergedWorktree(dir, "just-started-unit", { fresh: true });
+    const result = await runStopGate(dir, "no-ledger-session");
+    assert.doesNotMatch(result.stdout, /"decision":"block"/);
+    assert.equal(fs.existsSync(theirs.worktree), true, "a branch with no commit of its own is a unit about to start");
+    assert.equal(spawnSync("git", ["rev-parse", "--verify", "--quiet", theirs.branch], { cwd: dir }).status, 0, "branch kept too");
   } finally {
     cleanup(dir);
   }
@@ -754,7 +782,7 @@ test("stop-gate: with work in flight the sweep keeps the session's ledger worktr
   pushBase(dir);
   try {
     const sid = "inflight-sweep-session";
-    const mine = addMergedWorktree(dir, "starting-unit"); // merged (fresh branch == base), clean, unlocked
+    const mine = addMergedWorktree(dir, "starting-unit"); // merged, clean, unlocked: only the in-use keep holds it while work is in flight
     const theirs = addMergedWorktree(dir, "other-unit"); // not this session's: still swept
     const sessionDir = path.join(dir, ".git", ".craftsman", "sessions", sid);
     fs.mkdirSync(sessionDir, { recursive: true });

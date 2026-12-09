@@ -530,7 +530,7 @@ The Claude Code **sandbox** owns writes and deletes outside the project and read
 
 **Reports, not blocks, by default.** Stop and SessionEnd list unpushed work in the main checkout and every worktree (uncommitted changes, stashes, branches ahead of or without an upstream, detached commits) from local refs only; `stopGate.blockOnUnpushed: true` makes Stop block on it. Stop also reports guarded docs that changed without passing the doc guard.
 
-**The worktree sweep** counts a branch as merged only into a remote-tracking ref such as `origin/main`, never a local `main`; with no remote nothing is swept. A worktree holding ignored files outside `worktrees.disposable` (build dirs and caches by default) is kept, and so is anything under `.claude/worktrees/` unless `worktrees.sweepClaudeWorktrees` is true. Every deleted branch is logged first in `.craftsman/sweep-log.jsonl` (`branch`, `sha`, `reason`, `time`); recover it with `git branch <name> <sha>`.
+**The worktree sweep** counts a branch as merged only into a remote-tracking ref such as `origin/main`, never a local `main`; with no remote nothing is swept. A worktree holding ignored files outside `worktrees.disposable` (build dirs and caches by default) is kept, and so is anything under `.claude/worktrees/` unless `worktrees.sweepClaudeWorktrees` is true. A worktree whose branch has had no commit yet is kept until it is older than `worktrees.freshBranchDays`. Every deleted branch is logged first in `.craftsman/sweep-log.jsonl` (`branch`, `sha`, `reason`, `time`); recover it with `git branch <name> <sha>`.
 
 **Goals the mod launches.** The mod submits a `.craftsman/instructions/*.goal.txt` as you only if `/craftsman:instruction` or `/craftsman:auto` recorded it this session (`scripts/goal-token.mjs`). Any other goal file is named in the band and left for you to launch with `/craftsman:auto-go`.
 
@@ -540,6 +540,7 @@ The Claude Code **sandbox** owns writes and deletes outside the project and read
 | `stopGate.markdownTests` | `[]` | markdown globs your tests read (README, `commands/*.md`); an edit of one marks the session dirty so Stop re-runs the suite. By default a docs-only turn runs no tests. A repo whose `craftsman.config.json` is the shipped default (this plugin's own) sets it in an optional `craftsman.project.json`, merged after the config and protected the same way (see [EXTENDING.md](EXTENDING.md)) |
 | `worktrees.disposable` | build dirs and caches | ignored globs a sweep may delete |
 | `worktrees.sweepClaudeWorktrees` | `false` | let the sweep touch `.claude/worktrees/*` |
+| `worktrees.freshBranchDays` | `7` | days a never-committed branch's worktree is kept from the sweep; `0` turns it off |
 
 `CRAFTSMAN_SAFETY` is the one environment variable to know. `CRAFTSMAN_TEST_THROW` and `CRAFTSMAN_MANAGED_SETTINGS_DIR` exist for the test suite; the first can only make a guard deny.
 

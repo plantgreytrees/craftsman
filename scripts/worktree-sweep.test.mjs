@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { baseRefs, listWorktrees, lockOwnerAlive, sweep } from "./worktree-sweep.mjs";
+import { baseRefs, freshBranch, listWorktrees, lockOwnerAlive, sweep } from "./worktree-sweep.mjs";
 
 function git(root, args) {
   const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
@@ -33,15 +33,20 @@ function fixture({ remote = true } = {}) {
 }
 const cleanup = (root) => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(`${root}-remote.git`, { recursive: true, force: true }); };
 
-// A worktree on its own branch; `ahead` adds a commit main does not have. Lives in .worktrees/ (repo-exec's
-// home); `dir: ".claude/worktrees"` is Claude Code's own.
-function addWorktree(root, name, { ahead = false, dir = ".worktrees" } = {}) {
+// A worktree on its own branch with one commit. `ahead` leaves that commit unpushed (main does not have it); without
+// it the commit is pushed to origin/main as a fast-forward, so the branch is genuinely merged and not just a fresh
+// branch at the base tip (which the sweep keeps, see freshBranch). `fresh: true` is that fresh branch: no commit.
+// Lives in .worktrees/ (repo-exec's home); `dir: ".claude/worktrees"` is Claude Code's own.
+function addWorktree(root, name, { ahead = false, fresh = false, dir = ".worktrees" } = {}) {
   const worktree = path.join(root, dir, name);
   git(root, ["worktree", "add", "-q", "-b", `worktree-${name}`, worktree]);
-  if (ahead) {
-    fs.writeFileSync(path.join(worktree, `${name}.txt`), `${name}\n`);
-    git(worktree, ["add", "."]);
-    git(worktree, ["commit", "-q", "-m", `wip ${name}`]);
+  if (fresh) return worktree;
+  fs.writeFileSync(path.join(worktree, `${name}.txt`), `${name}\n`);
+  git(worktree, ["add", "."]);
+  git(worktree, ["commit", "-q", "-m", `wip ${name}`]);
+  if (!ahead && git(root, ["remote"])) {
+    git(worktree, ["rebase", "-q", "origin/main"]);
+    git(worktree, ["push", "-q", "origin", "HEAD:main"]);
   }
   return worktree;
 }
@@ -291,4 +296,108 @@ test("worktree-sweep: the shipped config keeps .claude/worktrees and lists the b
   for (const dir of ["node_modules", "dist", "build", "target", "coverage", ".cache"]) {
     assert.ok(cfg.worktrees.disposable.some((p) => p.includes(`/${dir}/`)), dir);
   }
+});
+
+// ---- fresh branches: no commit of their own yet ------------------------------------------------
+
+const DAY = 86400000;
+
+test("worktree-sweep: a branch created at the base tip with no commit is kept as fresh, and the sweep leaves it", () => {
+  const root = fixture();
+  try {
+    const wt = addWorktree(root, "starting", { fresh: true });
+    const entry = byName(listWorktrees(root))["starting"];
+    assert.equal(entry.merged_into, "origin/main", "it sits at the base tip, so it looks merged");
+    assert.equal(entry.removable, false);
+    assert.equal(entry.keep_reason, "no commits of its own yet");
+    assert.deepEqual(sweep(root, { all_merged: true }).removed, []);
+    assert.equal(fs.existsSync(wt), true);
+    assert.equal(git(root, ["branch", "--list", "worktree-starting"]).replace(/^[*+ ]+/, ""), "worktree-starting");
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: a branch with a commit that was pushed and fast-forward-landed is swept and its sha logged first", () => {
+  const root = fixture();
+  try {
+    const wt = addWorktree(root, "landed");
+    const sha = git(wt, ["rev-parse", "HEAD"]);
+    assert.equal(git(root, ["rev-parse", "origin/main"]), sha, "fast-forwarded: the base tip is the branch tip");
+    assert.equal(freshBranch(root, "worktree-landed", 7), false, "a commit moved it");
+    const entry = byName(listWorktrees(root))["landed"];
+    assert.equal(entry.removable, true);
+    const result = sweep(root, { all_merged: true });
+    assert.equal(result.removed[0].branch_deleted, true);
+    assert.equal(readLog(root)[0].sha, sha);
+    assert.equal(git(root, ["branch", "--list", "worktree-landed"]), "");
+    assert.equal(fs.existsSync(wt), false);
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: a branch with no readable reflog is swept as before", () => {
+  const root = fixture();
+  try {
+    git(root, ["-c", "core.logAllRefUpdates=false", "worktree", "add", "-q", "-b", "worktree-nolog", path.join(root, ".worktrees", "nolog")]);
+    assert.equal(git(root, ["reflog", "show", "refs/heads/worktree-nolog"]), "", "precondition: no reflog");
+    assert.equal(freshBranch(root, "worktree-nolog", 7), false);
+    assert.equal(byName(listWorktrees(root))["nolog"].removable, true);
+    assert.equal(freshBranch(root, "no-such-branch", 7), false, "an unreadable reflog is not fresh");
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: a fresh branch older than freshBranchDays is swept, and freshBranchDays 0 turns the keep off", () => {
+  const root = fixture();
+  try {
+    addWorktree(root, "old", { fresh: true });
+    assert.equal(freshBranch(root, "worktree-old", 7), true);
+    assert.equal(freshBranch(root, "worktree-old", 7, Date.now() + 6 * DAY), true, "six days on it is still inside the window");
+    assert.equal(freshBranch(root, "worktree-old", 7, Date.now() + 8 * DAY), false, "past the window it is not fresh");
+    assert.equal(freshBranch(root, "worktree-old", 0), false);
+    fs.writeFileSync(path.join(root, "craftsman.config.json"), JSON.stringify({ worktrees: { freshBranchDays: 0 } }));
+    assert.equal(byName(listWorktrees(root))["old"].removable, true);
+    assert.equal(sweep(root, { all_merged: true }).removed.length, 1);
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: an absent, negative or non-numeric freshBranchDays means 7", () => {
+  for (const config of [undefined, { freshBranchDays: "x" }, { freshBranchDays: -1 }, { freshBranchDays: null }]) {
+    const root = fixture();
+    try {
+      if (config) fs.writeFileSync(path.join(root, "craftsman.config.json"), JSON.stringify({ worktrees: config }));
+      addWorktree(root, "young", { fresh: true });
+      assert.equal(byName(listWorktrees(root))["young"].keep_reason, "no commits of its own yet", JSON.stringify(config));
+    } finally { cleanup(root); }
+  }
+  const root = fixture();
+  try {
+    fs.writeFileSync(path.join(root, "craftsman.config.json"), "{ not json");
+    addWorktree(root, "young", { fresh: true });
+    assert.equal(byName(listWorktrees(root))["young"].removable, false, "an unreadable config keeps more");
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: branch -f to the base tip keeps a fresh branch fresh; a commit does not", () => {
+  const root = fixture();
+  try {
+    git(root, ["branch", "spare"]);
+    git(root, ["branch", "-f", "spare", "origin/main"]);
+    assert.equal(freshBranch(root, "spare", 7), true, "created, then forced to the base: still no commit of its own");
+    const wt = path.join(root, ".worktrees", "moved");
+    git(root, ["worktree", "add", "-q", wt, "spare"]);
+    const entry = byName(listWorktrees(root))["moved"];
+    assert.equal(entry.keep_reason, "no commits of its own yet");
+    fs.writeFileSync(path.join(wt, "w.txt"), "w\n");
+    git(wt, ["add", "."]);
+    git(wt, ["commit", "-q", "-m", "w"]);
+    assert.equal(freshBranch(root, "spare", 7), false);
+    git(wt, ["reset", "-q", "--hard", "HEAD~1"]);
+    assert.equal(freshBranch(root, "spare", 7), false, "the commit entry stays in the reflog after a reset");
+  } finally { cleanup(root); }
+});
+
+test("worktree-sweep: feature/ branches are kept as feature branches before the fresh check (ARCH-LAND-09)", () => {
+  const root = fixture();
+  try {
+    git(root, ["worktree", "add", "-q", "-b", "feature/plan-x", path.join(root, ".worktrees", "plan-x")]);
+    assert.equal(byName(listWorktrees(root))["plan-x"].keep_reason, "feature branch");
+  } finally { cleanup(root); }
 });
