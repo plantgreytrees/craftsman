@@ -86,6 +86,13 @@ test("auto.md: states its git authority and its limits (ARCH-LAND-01/05)", () =>
   assert.match(auto, /never `--force`\/`-f`\/`\+refspec` on push, `reset --hard` or `worktree remove --force`/);
 });
 
+test("auto.md: keeps pre-guard's reach, the goal-token launch gate and Phase B's exact composition, within 4561 bytes (ARCH-LAND-31, MOD-02, AUTO-04, SLIM-17)", () => {
+  assert.match(section(auto, "## Phase B — Run").split("\n").find((l) => l.startsWith("1. Compose")), /Compose the `\/goal` exactly as `commands\/instruction\.md` Phase 2/);
+  assert.match(auto, /`pre-guard\.mjs` enforces only what it reads/);
+  assert.match(auto, /launches only a goal file goal-token recorded, at turn end/);
+  assert.ok(Buffer.byteLength(auto) <= 4561, `auto.md is ${Buffer.byteLength(auto)} bytes`);
+});
+
 // The goal template, filled the way /auto composes it for a large plan.
 function template() {
   const block = /```\n(\/goal Deliver[\s\S]*?)\n```/.exec(instruction);
