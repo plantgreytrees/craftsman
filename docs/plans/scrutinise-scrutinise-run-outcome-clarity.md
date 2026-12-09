@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: scrutinise-run-outcome-clarity
 classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
-tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test, TRACKER#r4-marker-end-keeps-force-block, TRACKER#followup-auto-end-gate, TRACKER#followup-auto-end-cross-cwd, TRACKER#r5-finish-stop-condition, TRACKER#followup-auto-force-lifetime, TRACKER#followup-auto-go-after-end]
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test, TRACKER#r4-marker-end-keeps-force-block, TRACKER#followup-auto-end-gate, TRACKER#followup-auto-end-cross-cwd, TRACKER#r5-finish-stop-condition, TRACKER#followup-auto-force-lifetime, TRACKER#followup-auto-go-after-end, TRACKER#followup-auto-md-trim-meaning]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -103,8 +103,15 @@ units:
 | 3 | 2026-12-05 | 0 | 1 | 3 | isolated — r2's 3 criteria MET (RED reproduced); refusal outlives the run → owner decision pending |
 | 4 | 2026-12-09 | 0 | 2 | 4 | isolated — r3's 3 criteria MET; marker end also lifted the force block, and a looped pass has no marker |
 | 5 | 2026-12-09 | 0 | 1 | 5 | isolated — r4's 3 criteria MET (RED reproduced); Finish lost the "until delivered" stop |
+| 6 | 2026-12-09 | 0 | 0 | 3 | isolated — r5's 2 criteria MET; clean round |
 
-## Round 5 findings (latest; verified at file:line by root)
+## Round 6 findings (latest; verified at file:line by root)
+
+Range `6cf93e2..0ce3092`. Floor at `0ce3092`: 2153/2153 tests, lint PASS, size policy PASS, auto.md 4558/4561 bytes. 0 Critical, 0 Warning, 0 Architecture, 0 UNMET.
+
+- **R6-S1..S3 [Suggestion]** `commands/auto.md:12,25,22`: r5's byte trims dropped "pre-guard blocks what it reads" (ARCH-LAND-31's best-effort stance), "so recorded" (the goal-token launch rule, ARCH-MOD-02) and "exactly" (ARCH-AUTO-04). Rule clauses are intact. → PENDING `followup-auto-md-trim-meaning`, flagged, not driven.
+
+## Round 5 findings (verified at file:line by root)
 
 Range `0e9821a..572a1c3`. Floor at `4cf7cce`: 2153/2153 tests, lint PASS, size policy PASS.
 
