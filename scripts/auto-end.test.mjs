@@ -80,3 +80,63 @@ catch (error) { console.log(JSON.stringify({ error: error.message })); }`;
   assert.equal(end(root, { session_id: MINE }).status, 0);
   assert.equal(run({ sid: MINE, mark: false }).ok?.origin, "follow-up");
 });
+
+// The marker's end keeps the ARCH-LAND-31 force block until every family row lands (round-4 W1).
+const forceFile = (root, sid) => path.join(root, ".craftsman", "sessions", sid, "auto-force");
+function seedRow(root, status) {
+  const dir = path.join(root, ".craftsman", "tracker");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "events.jsonl"), JSON.stringify({ key: ".::docs/plans/kid.md::k1", plan: "docs/plans/kid.md", unit: "k1", status }) + "\n");
+}
+function probe(root, sid) {
+  const script = `import { autoActive, autoForceBlock } from ${CORE}; const sid = process.env.SID; console.log(JSON.stringify({ active: autoActive(sid), force: autoForceBlock(sid) }));`;
+  const done = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, env: childEnv(root, { SID: sid }), encoding: "utf8" });
+  assert.equal(done.status, 0, done.stderr);
+  return JSON.parse(done.stdout.trim().split("\n").pop());
+}
+
+test("after the end with a PARKED family row, the force block holds and runner grants do not", () => {
+  const root = fixture();
+  seedRow(root, "PARKED");
+  mark(root, [MINE]);
+  assert.deepEqual(probe(root, MINE), { active: false, force: true }, "PARKED row: runner grants already off, force block on");
+  assert.equal(end(root, { session_id: MINE }).status, 0);
+  assert.equal(fs.existsSync(markerFile(root, MINE)), false);
+  assert.ok(fs.existsSync(forceFile(root, MINE)), "auto-force carries the marker");
+  assert.deepEqual(probe(root, MINE), { active: false, force: true });
+  seedRow(root, "IN_PROGRESS");
+  assert.deepEqual(probe(root, MINE), { active: false, force: true }, "autoActive ignores auto-force even with an open row");
+});
+
+test("once every family row is MERGED or COMPLETE, the force block is off after the end", () => {
+  for (const landed of ["MERGED", "COMPLETE"]) {
+    const root = fixture();
+    seedRow(root, "PARKED");
+    mark(root, [MINE]);
+    assert.equal(end(root, { session_id: MINE }).status, 0);
+    assert.equal(probe(root, MINE).force, true);
+    seedRow(root, landed);
+    assert.deepEqual(probe(root, MINE), { active: false, force: false }, landed);
+  }
+});
+
+test("a new /auto pass leaves auto-force alone", () => {
+  const root = fixture();
+  seedRow(root, "PARKED");
+  mark(root, [MINE]);
+  assert.equal(end(root, { session_id: MINE }).status, 0);
+  const before = fs.readFileSync(forceFile(root, MINE), "utf8");
+  mark(root, [MINE]);
+  assert.equal(fs.readFileSync(forceFile(root, MINE), "utf8"), before);
+});
+
+test("an unlink error other than no-marker exits non-zero and changes nothing", () => {
+  const root = fixture();
+  const dir = markerFile(root, MINE);
+  fs.mkdirSync(dir, { recursive: true });
+  const done = end(root, { session_id: MINE });
+  assert.notEqual(done.status, 0);
+  assert.ok(done.stderr.trim().length > 0, "the message reaches stderr");
+  assert.ok(fs.statSync(dir).isDirectory(), "the directory stays");
+  assert.equal(fs.existsSync(forceFile(root, MINE)), false, "no auto-force written");
+});

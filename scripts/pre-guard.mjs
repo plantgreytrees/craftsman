@@ -1522,8 +1522,8 @@ if (activeScope && ["Read", "Glob", "Grep", "Write", "Edit", "NotebookEdit"].inc
 }
 
 // ARCH-LAND-05: /auto holds standing git authority (LAND-01) but never a
-// destructive one. While its run lasts (core.mjs autoForceBlock, Phase C
-// included), force pushes (flags or a +refspec), hard resets and forced
+// destructive one. While its run lasts (autoForceBlock; Phase C ends the marker, auto-force
+// keeps the block through Phase C), force pushes (flags or a +refspec), hard resets and forced
 // worktree removal are blocked; a plain `git push origin HEAD:main` is not.
 // orchestrate-scope-guard.mjs writes the marker at this same (sid) path.
 // It runs before every other Bash check, so none can stall it past the timeout.
