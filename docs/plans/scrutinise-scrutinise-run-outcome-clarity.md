@@ -177,6 +177,32 @@ units:
       write: [commands/auto.md, scripts/auto-command.test.mjs]
     arch: [ARCH-AUTO-04, ARCH-LAND-31, ARCH-MOD-02, ARCH-SLIM-17]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [], guards: [], mcp: [] }
+  - id: 13
+    scope_id: r6-auto-go-hints
+    project: .
+    depends_on: [followup-auto-md-trim-meaning]
+    module: band and docs name /auto-go only while the /auto marker is live
+    language: javascript
+    security: medium
+    scope:
+      read: [hooks/register.js, hooks/register.test.ts, commands/auto-go.md]   # README.md: read 530-540 only; core.mjs: read 340-350 only
+      docs: [docs/architecture/mod.rules.md, docs/architecture/auto.rules.md, docs/architecture/slim.rules.md]
+      write: [hooks/register.js, hooks/register.test.ts, commands/auto-go.md, README.md, scripts/auto-command.test.mjs]
+    arch: [ARCH-MOD-01, ARCH-MOD-02, ARCH-MOD-04, ARCH-AUTO-07, ARCH-AUTO-10, ARCH-SLIM-17]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [], mcp: [] }
+  - id: 14
+    scope_id: r7-auto-end-gate-comment
+    project: .
+    depends_on: [r6-auto-go-hints]
+    module: pre-guard's auto-end gate comment states what it ends and its text-only limit
+    language: javascript
+    security: low
+    scope:
+      read: [scripts/pre-guard-auto-end.test.mjs]   # pre-guard.mjs: read 1965-1982 only; core.mjs: read 395-410 and 1325-1350 only
+      docs: [docs/architecture/safety.rules.md, docs/architecture/auto.rules.md, docs/architecture/state.rules.md]
+      write: [scripts/pre-guard.mjs]
+    arch: [ARCH-SAFETY-13, ARCH-SAFETY-19, ARCH-AUTO-10, ARCH-STATE-16]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [], guards: [], mcp: [] }
 ---
 
 # Plan: an autonomous run cannot re-tag a row's origin
@@ -195,14 +221,31 @@ units:
 | 4 | 2026-12-09 | 0 | 2 | 4 | isolated — r3's 3 criteria MET; marker end also lifted the force block, and a looped pass has no marker |
 | 5 | 2026-12-09 | 0 | 1 | 5 | isolated — r4's 3 criteria MET (RED reproduced); Finish lost the "until delivered" stop |
 | 6 | 2026-12-09 | 0 | 0 | 3 | isolated — r5's 2 criteria MET; clean round |
+| 7 | 2026-12-09 | 0 | 1 | 8 | isolated — follow-ups 6–12: 7 criteria MET; the auto-go gate strands the band hint for /instruction goals |
 
-## Round 6 findings (latest; verified at file:line by root)
+## Round 7 findings (latest; verified at file:line by root)
 
-Range `6cf93e2..0ce3092`. Floor at `0ce3092`: 2153/2153 tests, lint PASS, size policy PASS, auto.md 4558/4561 bytes. 0 Critical, 0 Warning, 0 Architecture, 0 UNMET.
+Ranges are the follow-up merges be60560, 90b545a, ac7b144, 5794448, f4100c0, 639eab2 and 783e455, each `^1..sha`. Floor at `783e455`: 2180/2180 tests (one timing test flaked once under load, then passed 5/5 alone, both before and after), lint PASS, size policy PASS. Result: 0 Critical, 1 Warning, 0 UNMET, and all 7 follow-up criteria MET.
 
-- **R6-S1..S3 [Suggestion]** `commands/auto.md:12,25,22`: r5's byte trims dropped "pre-guard blocks what it reads" (ARCH-LAND-31's best-effort stance), "so recorded" (the goal-token launch rule, ARCH-MOD-02) and "exactly" (ARCH-AUTO-04). Rule clauses are intact. → PENDING `followup-auto-md-trim-meaning`, flagged, not driven.
+- **R7-W1 [Warning][Correctness]**
+  - Where: `hooks/register.js:105-118`.
+  - What: auto-go refuses without a live /auto marker, and that includes goals /craftsman:instruction records (instruction.md:59; it never writes auto-active, orchestrate-scope-guard.mjs:152-156). Yet the band (`register.js:182,185`) and `README.md:535` still point users at /craftsman:auto-go.
+  - Rule: ARCH-MOD-02.
+  - Fix: unit r6-auto-go-hints.
+- **R7-S2/S5 [Suggestion]**
+  - Where: `scripts/pre-guard.mjs:1972`.
+  - What: the comment says auto-end lifts the force block, but auto-force keeps it (core.mjs:406). The gate is text-only.
+  - Fix: unit r7-auto-end-gate-comment, which states the limit (ARCH-SAFETY-19). The pre-guard nonce was not added because it would not catch an import of core.mjs.
+- **R7-S3/S4/S8 [Suggestion]**
+  - What: a missing `session.id` refuses, untested; auto-go.md doesn't name the sid source; the 24 h constant is duplicated in register.js.
+  - Fix: folded into r6-auto-go-hints.
+- **R7-S6 [Suggestion][Architecture]**
+  - What: ARCH-SAFETY-13's gated invocations lack auto-end.mjs, and CHANGELOG [Unreleased] lacks auto-end and auto-go.
+  - Owner: architect / sync-docs, as a plan criterion.
+- **R7-S7 accepted.** auto.md has 12 bytes of headroom. The `_network.md` reference on that line carries "Runners hold no credentials" (ARCH-LAND-19).
+- **R7-S9 disputed.** `scripts/pre-guard-auto-end.test.mjs:83` already covers a released (gone) binding.
 
-Rounds 1–5 findings: git history of this file (last at `95232ce`); each Warning maps to unit r1–r5 below.
+Rounds 1–6 findings: git history of this file (round 6 at `254e066`); each Warning maps to unit r1–r5 below.
 
 ## Units (executable core)
 
@@ -312,87 +355,45 @@ Round-5 W1 (verified by root). r4's Finish rewrite dropped "until the outcome is
 
 ## Follow-up units (owner go-ahead 2026-12-09)
 
-Owner decisions 2026-12-09 (AskUserQuestion), all as recommended:
-- auto-end gate: SELF_NEVER plus a pre-guard refusal;
-- force block: keep the predicate and document it;
-- auto-go: refuse to launch without a live marker;
-- cycle guard: extract it and test it.
+Owner decisions 2026-12-09 (all as recommended):
+- auto-end gate = SELF_NEVER plus a pre-guard refusal;
+- force block = keep it and document it;
+- auto-go = refuse without a live marker;
+- cycle guard = extract it and test it.
 
-### Step 6 — followup-purge-manifest-kept-event (javascript, medium)
-Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
-Depends on: r5-finish-stop-condition
+Steps 6–12 (followup-purge-manifest-kept-event, followup-seen-guard-test, followup-auto-force-lifetime, followup-auto-end-cross-cwd, followup-auto-end-gate, followup-auto-go-after-end, followup-auto-md-trim-meaning) are all COMPLETE. They merged as be60560, 90b545a, ac7b144, 5794448, f4100c0, 639eab2 and 783e455. Their full task text is in git history at `254e066`.
 
-- [ ] 6.1 `purgePlan` (`scripts/tracker.mjs:698`): when removing `runs/<slug>.json` throws, purge still succeeds. Its result carries `manifest_kept: true`, and `logEvent` writes `{ev: "tracker_purge_manifest_kept", plan, error: code}`. A missing file is not "kept". The ledger behaviour is unchanged.
-  - Test in `scripts/tracker-purge.test.mjs`: a fixture where removal fails (the manifest path is a non-empty directory). Purge succeeds, `manifest_kept: true`, and the event is logged. A normal purge has no `manifest_kept`.
-  → accept: red before, green after; existing purge tests unchanged and green.
+## Round 7 fix units
 
-### Step 7 — followup-seen-guard-test (javascript, low)
-Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
-Depends on: followup-purge-manifest-kept-event
-
-- [ ] 7.1 Extract the ancestor walk inside `manifestQuietly` (`scripts/tracker.mjs:358-367`) into an exported pure `manifestTargets(plans, rows, index)` that returns the plan paths to sync. `manifestQuietly` calls it, and its behaviour is unchanged.
-  - Tests in `scripts/tracker-outcome.test.mjs`:
-    - a cyclic index `Map` (a→b→a) terminates and lists each plan once;
-    - a self-parent terminates;
-    - a `null` index gives just the plans;
-    - a row's own plan path is preferred over `docs/plans/<slug>.md`.
-  → accept: green; existing ancestor re-sync tests unchanged and green.
-
-### Step 8 — followup-auto-force-lifetime (javascript, high)
+### Step 13 — r6-auto-go-hints (javascript, medium)
 Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
-Depends on: followup-seen-guard-test
+Depends on: followup-auto-md-trim-meaning
 
-- [ ] 8.1 `scripts/lib/core.mjs` lifetime comment, a stated limit: after Finish, `auto-force` keeps the force block while any family row (follow-ups included) is not MERGED or COMPLETE, for up to 24 h from the original marker's `at`, so manual cleanup in that window is refused too. The predicate is unchanged (owner decision).
-- [ ] 8.2 `scripts/auto-end.test.mjs`, fixture-only child processes:
-  - an `auto-force` older than 24 h no longer holds;
-  - a null-plan marker copied into `auto-force` holds until it expires;
-  - with only `auto-force` present and a PARKED family row, `scripts/pre-guard.mjs`, fed a Bash `git push --force origin main` hook input (as `pre-guard-writes.test.mjs` does), denies it;
-  - when `auto-force` cannot be written (its path is a directory), auto-end exits non-zero and `auto-active` stays.
-  → accept: green; the existing auto-end tests unchanged and green.
+The owner decision of 2026-12-09 stands: auto-go refuses when there is no live marker. This step makes every pointer to auto-go agree with that.
+- [ ] 13.1 `hooks/register.js` turn-end band (`:182` recorded-but-not-launched, `:185` unrecorded): read this session's `auto-active` the same way `command.run` does (`autoMarkerLive`).
+  - Marker live: the band keeps "type /craftsman:auto-go to launch <name>".
+  - Otherwise: it says "paste the /goal printed for <name>" (or "paste <name>'s goal yourself" for an unrecorded file), and never names /craftsman:auto-go.
+  - No new handler (ARCH-MOD-01).
+- [ ] 13.2 `hooks/register.js` `command.run`: add a comment that a missing or throwing `$.session.id` refuses on purpose (fail-closed, ARCH-MOD-04).
+- [ ] 13.3 `hooks/register.test.ts`, each a new case:
+  - an /instruction-recorded goal with no marker, where command.run("goal") and prompt.submit both fail: the band says paste, with no "auto-go";
+  - the same with a live marker: the band names /craftsman:auto-go;
+  - an unrecorded goal file with no marker: the band says paste;
+  - `session.id` missing or throwing: auto-go answers the refusal.
+- [ ] 13.4 `commands/auto-go.md`: `<sid>` is `$CLAUDE_CODE_SESSION_ID`. With hooks disabled there is no marker, so the paste that /auto step 4 or /instruction printed is the one to use. Stay within ARCH-SLIM budgets.
+- [ ] 13.5 `README.md:535`: goal files not recorded this session, or with no live /auto run, are named in the band for you to paste. /craftsman:auto-go launches only during a live /auto run.
+- [ ] 13.6 `scripts/auto-command.test.mjs`: assert that the `AUTO_MARKER_MAX_AGE_MS` literal in hooks/register.js equals core.mjs's exported `AUTO_MARKER_MAX_AGE_MS`.
+  → accept: `claude plugin test .` green for register.test.ts (if the kit cannot run here, say so in evidence); node suite exit 0.
 
-### Step 9 — followup-auto-end-cross-cwd (javascript, low)
-Tooling: implementer implementer · gates code-reviewer · skills test-driven-development
-Depends on: followup-auto-force-lifetime
-
-- [ ] 9.1 `scripts/auto-end.test.mjs`: the marker is written at the fixture root's session dir. `auto-end.mjs`, run with `CLAUDE_PROJECT_DIR` = root and `cwd` = a subdirectory, and again with `cwd` = a linked worktree of the fixture, ends it (`{ended:true}`) and leaves `auto-force` under the root (ARCH-STATE-02).
-  → accept: green.
-
-### Step 10 — followup-auto-end-gate (javascript, high)
-Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
-Depends on: followup-auto-end-cross-cwd
-
-- [ ] 10.1 `scripts/lib/self-protect.mjs` SELF_NEVER: add `.craftsman/sessions/**/auto-active` and `.craftsman/sessions/**/auto-force`, with a comment: written only by orchestrate-scope-guard.mjs and core.mjs from their own process.
-- [ ] 10.2 `scripts/pre-guard.mjs`, beside the goal-token gate (`:1966`): refuse `auto-end.mjs` via `denySelfDisable` when:
-  - the hook input carries a non-empty `agent_id` (a subagent);
-  - or the session has a live unit worktree binding or active unit scope;
-  - or `/craftsman:auto` was not invoked this session (`commandInvoked(sid, ["auto"])`).
-- [ ] 10.3 `scripts/pre-guard-auto-end.test.mjs`, following pre-guard-writes.test.mjs's harness (binding cases as pre-guard-worktree.test.mjs):
-  - root after /auto with no binding is allowed;
-  - a subagent (`agent_id`) is refused;
-  - a live binding is refused;
-  - no /auto record is refused;
-  - an Edit, Write or shell removal of a marker path is refused by SELF_NEVER.
-  → accept: red before, green after; full pre-guard suites unchanged and green.
-
-### Step 11 — followup-auto-go-after-end (javascript, medium)
-Tooling: implementer implementer · gates code-reviewer, security-auditor · skills test-driven-development
-Depends on: followup-auto-end-gate
-
-- [ ] 11.1 `hooks/register.js` `command.run` for `auto-go`: read `.craftsman/sessions/<sid>/auto-active` (sid from `$.session.id`). When it is missing, unreadable, or its `at` is more than 24 h old, answer `No live /craftsman:auto run in this session — run /craftsman:auto <slug> to start the next pass.` instead of the goal text. Otherwise behaviour is unchanged. The mod still registers no new handler (ARCH-MOD-01).
-- [ ] 11.2 `commands/auto-go.md` (the paste fallback): print the goal only when this session's `/auto` marker is live, else say to run `/craftsman:auto <slug>`.
-- [ ] 11.3 `hooks/register.test.ts`: auto-go with a live marker returns the goal; with no marker or a stale one it returns the refusal text.
-  → accept: `claude plugin test .` green for register.test.ts (if the kit cannot run here, report it in evidence, not forced); full node suite exit 0.
-
-### Step 12 — followup-auto-md-trim-meaning (markdown, low)
+### Step 14 — r7-auto-end-gate-comment (javascript, low)
 Tooling: implementer implementer · gates code-reviewer
-Depends on: followup-auto-go-after-end
+Depends on: r6-auto-go-hints
 
-- [ ] 12.1 `commands/auto.md`: put back, within the 4561-byte budget (ARCH-SLIM-17), by trimming wording elsewhere without losing meaning:
-  - that pre-guard enforces only what it can read (line 12, ARCH-LAND-31);
-  - that the mod launches only a goal file recorded by goal-token (line 25, ARCH-MOD-02 / ARCH-SAFETY-09);
-  - "exactly" in Phase B's composition (line 22, ARCH-AUTO-04).
-  - Assert all three in `scripts/auto-command.test.mjs`.
-  → accept: green; full suite `node --test scripts/*.test.mjs scripts/lib/*.test.mjs` exit 0; `node scripts/arch-check.mjs lint` PASS; `node scripts/doc-size-policy.mjs` PASS.
+- [ ] 14.1 Reword the comment at `scripts/pre-guard.mjs:1972` (comment only, no behaviour change):
+  - auto-end.mjs ends the run's marker, which removes runner grants and the tracker origin refusal, while auto-force keeps the force block (core.mjs:406);
+  - so only root may run it, after /craftsman:auto and outside any unit (ARCH-AUTO-10);
+  - stated limit (ARCH-SAFETY-19): the gate reads the command text only, so another spelling (`nodejs`) or a direct import of core.mjs's clearAutoMarker is not caught.
+  → accept: `git diff` touches comment lines only; `node --test scripts/pre-guard-auto-end.test.mjs` green.
 
 ## Follow-up (PENDING, flagged, not driven)
 
