@@ -96,9 +96,9 @@ Trade-offs and known limits:
 - Still refused on purpose: `echo` prose that names a setter next to a safety variable, an unquoted `<<EOF` body, and any unreadable command that can write and names craftsman state.
 
 ## Unattended-run friction amendments (2026-12-09, owner-approved)
-_Verified at `95232ce`. Source: [unattended-run-friction](../ideas/unattended-run-friction.md), validated by one isolated analyst; every repo claim was checked at its line._
+_Verified at `6fe622e`. Source: [unattended-run-friction](../ideas/unattended-run-friction.md), validated by one isolated analyst; every repo claim was checked at its line._
 
-**Status: decided, not yet implemented.**
+**Status: ARCH-SAFETY-18, -20 and -21 are implemented (2026-12-09). The read-only narrowing of ARCH-SAFETY-19 is not: it waits for the measurement ARCH-SAFETY-21 feeds, and the unit that would land it is parked until the event log holds enough new-format events.**
 
 Recursive deletes prompt on this machine because of two ask rules in the owner's settings, and nothing can override an ask rule. The owner will remove them once the sandbox is on. From then on a delete inside the project is silent, so craftsman adds one check for the case that can lose work: deleting a worktree or branch that is not merged. The same work measures, then narrows, the guard's refusals of harmless read-only commands.
 
@@ -123,7 +123,13 @@ flowchart LR
 
 Trade-offs and known limits:
 - **The delete guard is accident prevention.** A variable target, a glob, `find -delete`, a script or an interpreter passes unless the command names a worktree directory.
-- **A fresh branch reads as merged.** The evidence is ancestry, so a just-created branch at the base tip counts as safe. The open plan [sweep-keeps-fresh-worktrees](../plans/sweep-keeps-fresh-worktrees.md) fixes this for the sweep and lands first; the delete guard uses its result.
+- **A fresh branch is not treated as merged.** A just-created branch at the base tip has no commit of its own, so the sweep keeps it and the delete guard refuses `git branch -D` for it, naming `git branch -d`, which git allows.
+- **Stated limits of the delete guard** (ARCH-SAFETY-18, under ARCH-SAFETY-19; found in review, each a spelling a model rarely writes):
+  - An unquoted command substitution as the `-C` value (`git -C $(pwd) branch -D x`) is split by the word reader and not judged. The quoted form is refused.
+  - A git directory the guard cannot read (`cd "$VAR" && git …`, `git -C "$VAR" …`) is judged against the session's own repository. This fails closed: a branch of the same name that is unmerged here is refused even when the variable points at another repository.
+  - After a `cd` to a variable, a later absolute or home-relative `-C` value is still treated as unknown, so the delete is judged against the session's repository and not the one named.
+  - A quoted or escaped tilde (`-C "~/x"`, `cd "~/x"`, `rm -r "~/x"`) is expanded to the home directory although the shell keeps it literal.
+- **The init notice follows the rule's literal text.** Every ask beginning `Bash(rm` is named, which includes `Bash(rmdir *)`. Narrowing that to the `rm` command alone would be a new decision.
 - **The "sets a safety variable" refusals stay** (163 in the event log). ARCH-SAFETY-13 keeps that false positive by decision.
 - **Outside the project the boundary is the sandbox plus the auto-mode classifier on unsandboxed retries**, not a hard wall (owner decision 2026-12-09). Closing it with `allowUnsandboxedCommands: false` would break root's network step.
 - **Order.** The owner removes the two `rm` asks only after the delete guard has landed.
