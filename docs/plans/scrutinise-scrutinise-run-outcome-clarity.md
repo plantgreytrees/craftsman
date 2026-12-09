@@ -5,7 +5,7 @@ level: feature
 priority: P1
 parent: scrutinise-run-outcome-clarity
 classification: in-scope — fix for the one Warning of /scrutinise scrutinise-run-outcome-clarity round 1 (2026-12-05, isolated scrutineer) on follow-up units 4-8; Suggestions are flagged follow-ups
-tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
+tracker_rows: [TRACKER#r1-origin-autonomous, TRACKER#r2-origin-auto-active, TRACKER#r3-origin-marker-lifetime, TRACKER#followup-purge-manifest-kept-event, TRACKER#followup-seen-guard-test]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -71,7 +71,7 @@ Range `95a836d..825c8fd`. Floor at `825c8fd`: 2135/2135 tests, lint PASS, size p
   - The marker holds while any row in its plan's family is open, for up to 24 h, and nothing clears it at Phase C or Finish.
   - ARCH-TRACKER-17's remedy for a `not determined` outcome is setting `origin` on the open unclassified row, and that open row is what keeps the marker live. So the remedy is refused until the family has no open rows or the marker expires. The flagged PENDING follow-ups extend the window.
   - With no `session_id`, the refusal is repo-wide.
-  - **Owner decision pending:** each fix changes who may reclassify a row, or when an `/auto` run ends.
+  - **Owner decision pending:** each fix changes who may reclassify a row, or when an `/auto` run ends. Tracked as row `r3-origin-marker-lifetime` (BLOCKED, 2026-12-09).
 - **R3-S1 [Suggestion][Security]** `tracker.mjs:387-388`: any other non-blank `session_id` skips the check (the purge precedent, ARCH-TRACKER-19). Hardening option: compare the id with `CLAUDE_CODE_SESSION_ID` while any marker is active.
 - **R3-S2 [Suggestion][Architecture]** `docs/architecture/tracker.rules.md:14,27`: no rule records the `origin` refusals (R2-S1, still open). Owned by `/sync-docs` → `/architect --update`.
 - **R3-S3 [Suggestion][Test-coverage]** `scripts/tracker-outcome.test.mjs:15`: the wrapper always injects a `session_id`, so only the child-process cases cover the bare-id branch. The non-boolean `autonomous` refusal relies on check order. Fix: an explicit `typeof autonomous` check up front, or a comment.
